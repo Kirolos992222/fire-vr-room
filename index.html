@@ -74,6 +74,14 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
 #joy{position:absolute;left:calc(22px + var(--sal));bottom:calc(26px + var(--sab));width:132px;height:132px;border-radius:50%;
   background:radial-gradient(circle,rgba(255,255,255,.35),rgba(255,255,255,.18));border:2px solid rgba(255,255,255,.75);box-shadow:0 6px 20px rgba(0,0,0,.18);touch-action:none}
 #joy.off{display:none}
+@media(max-height:460px){#joy{width:112px;height:112px;bottom:calc(18px + var(--sab))}#knob{width:50px;height:50px;margin:-25px 0 0 -25px}}
+#rotate{position:absolute;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(29,31,34,.86);color:#fff;text-align:center;padding:24px}
+#rotate.on{display:flex}
+#rotate b{font:700 26px "Barlow Condensed",Barlow,sans-serif}
+#rotate span{opacity:.8}
+#rotate svg{animation:turn 2.4s ease-in-out infinite}
+@keyframes turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+@media(prefers-reduced-motion:reduce){#rotate svg{animation:none;transform:rotate(90deg)}}
 #knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:var(--red);box-shadow:0 4px 12px rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.3)}
 #joy span{position:absolute;inset:auto 0 -24px;text-align:center;font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 
@@ -158,6 +166,7 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
   </div>
   <div id="hint">Tap a glowing marker to learn about it</div>
   <div id="warn" class="hit">You are about 1.5 m from where you started.<small>Check for real obstacles, or stand still and use the joystick.</small></div>
+  <div id="rotate" class="hit"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M3 14a9 9 0 0 0 7 7M21 10a9 9 0 0 0-7-7"/><path d="M8 19l2 2-2 2M16 5l-2-2 2-2"/></svg><b>Turn your phone sideways</b><span>This room is best in landscape.</span><small style="opacity:.6;margin-top:14px">Tap to continue upright</small></div>
   <div id="joy" class="hit"><div id="knob"></div><span>Move</span></div>
 
   <section class="sheet hit" id="card" aria-live="polite">

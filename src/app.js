@@ -163,17 +163,39 @@ const S = { mode: 'none', room: 'virtual', joy: new THREE.Vector2(), keys: {}, y
   tween: null, openId: null, xrLight: null, lastWarn: 0 };
 
 // ---------------------------------------------------------------- start / exit
-$('btn-screen').onclick = () => { initAudio(); startScreen(); };
+// Landscape: lock the screen sideways where the browser allows it (Android Chrome
+// needs fullscreen for that); otherwise show a "turn your phone" prompt.
+async function lockLandscape(goFullscreen) {
+  try {
+    if (goFullscreen && !document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await screen.orientation.lock('landscape');
+  } catch { /* not allowed here: the rotate prompt covers it */ }
+}
+function unlockLandscape() {
+  try { screen.orientation.unlock(); } catch {}
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+function checkRotate() {
+  const phone = matchMedia('(pointer: coarse)').matches;
+  $('rotate').classList.toggle('on', S.mode !== 'none' && phone && innerHeight > innerWidth && !S.rotateDismissed);
+}
+$('rotate').onclick = () => { S.rotateDismissed = true; checkRotate(); };
+$('rotate').addEventListener('beforexrselect', e => e.preventDefault());
+addEventListener('resize', checkRotate);
+screen.orientation?.addEventListener?.('change', checkRotate);
+
+$('btn-screen').onclick = () => { initAudio(); if (matchMedia('(pointer: coarse)').matches) lockLandscape(true); startScreen(); };
 $('btn-ar').onclick = () => { initAudio(); startAR(); };
 $('exit').onclick = () => { if (S.mode === 'ar') renderer.xr.getSession()?.end(); else stop(); };
 
 function enterUI() {
-  $('start').style.display = 'none'; $('ui').classList.add('on');
+  $('start').style.display = 'none'; $('ui').classList.add('on'); checkRotate();
+  const eb = document.getElementById('errbox'); if (eb) $('ui').appendChild(eb);
   setTimeout(() => { $('hint').style.opacity = 0; }, 6000);
 }
 function stop() {
   S.mode = 'none'; $('ui').classList.remove('on'); $('start').style.display = '';
-  closeSheets(); disableGyro();
+  closeSheets(); disableGyro(); unlockLandscape(); checkRotate();
 }
 
 function startScreen() {
@@ -201,6 +223,7 @@ async function startAR() {
   renderer.xr.setReferenceSpaceType('local-floor');
   await renderer.xr.setSession(session);
   setRoom('virtual');
+  lockLandscape(false);  // the AR overlay is already fullscreen
   session.addEventListener('end', () => {
     S.xrLight = null; xrLight.removeFromParent();
     camera.position.set(0, EYE, 0); world.position.set(0, 0, 0); world.rotation.set(0, 0, 0);
