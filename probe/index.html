@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AR check</title>
+<style>
+  body { margin: 0; font: 17px/1.5 system-ui, sans-serif; background: #f4f4f2; color: #1c1c1c; padding: 22px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 18px; color: #666; }
+  ul { list-style: none; padding: 0; margin: 0 0 20px; }
+  li { background: #fff; border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 12px; }
+  li b { font-weight: 600; }
+  .ok { color: #1a7f37; } .bad { color: #c62828; } .wait { color: #999; }
+  button { width: 100%; font: 600 18px system-ui; padding: 16px; border: 0; border-radius: 12px; background: #c8102e; color: #fff; }
+  button:disabled { background: #bbb; }
+  #log { margin-top: 16px; font: 13px ui-monospace, monospace; white-space: pre-wrap; color: #444; }
+  #overlay { display: none; position: fixed; inset: 0; pointer-events: none; }
+  #overlay .pill { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); background: rgba(0,0,0,.65); color: #fff; padding: 10px 18px; border-radius: 30px; font-weight: 600; }
+  #overlay button { pointer-events: auto; position: absolute; left: 20px; right: 20px; bottom: 40px; width: auto; }
+</style>
+</head>
+<body>
+  <h1>Phone AR check</h1>
+  <p class="sub">Open this on the Galaxy in Chrome, then send Claude a screenshot.</p>
+  <ul>
+    <li><b>Secure page (https)</b><span id="r-secure" class="wait">…</span></li>
+    <li><b>Running as the main page</b><span id="r-top" class="wait">…</span></li>
+    <li><b>WebXR available</b><span id="r-xr" class="wait">…</span></li>
+    <li><b>AR supported</b><span id="r-ar" class="wait">…</span></li>
+    <li><b>Motion sensors</b><span id="r-motion" class="wait">…</span></li>
+  </ul>
+  <button id="go" disabled>Start AR test</button>
+  <div id="log"></div>
+  <div id="overlay"><div class="pill" id="pill">AR is running ✓ walk around</div><button id="end">End test</button></div>
+<script>
+const $ = id => document.getElementById(id);
+const log = m => { $('log').textContent += m + '\n'; };
+const set = (id, ok, txt) => { const e = $(id); e.className = ok ? 'ok' : 'bad'; e.textContent = txt || (ok ? 'Yes' : 'No'); };
+log('Browser: ' + navigator.userAgent);
+set('r-secure', window.isSecureContext);
+let top_ = false; try { top_ = window.top === window; } catch (e) {}
+set('r-top', top_, top_ ? 'Yes' : 'No (inside a frame)');
+set('r-motion', 'DeviceOrientationEvent' in window);
+(async () => {
+  if (!navigator.xr) { set('r-xr', false); set('r-ar', false); log('navigator.xr missing'); return; }
+  set('r-xr', true);
+  try {
+    const ok = await navigator.xr.isSessionSupported('immersive-ar');
+    set('r-ar', ok);
+    $('go').disabled = !ok;
+    if (!ok) log('immersive-ar not supported (no ARCore, or blocked by frame permissions)');
+  } catch (e) { set('r-ar', false, 'Error'); log('isSessionSupported error: ' + e.message); }
+})();
+
+$('go').onclick = async () => {
+  try {
+    const session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: ['hit-test', 'dom-overlay', 'light-estimation'],
+      domOverlay: { root: $('overlay') }
+    });
+    $('overlay').style.display = 'block';
+    log('Session started. Features: ' + (session.enabledFeatures ? [...session.enabledFeatures].join(', ') : 'n/a'));
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2', { xrCompatible: true });
+    session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+    const space = await session.requestReferenceSpace('local-floor');
+    let start = null, maxDist = 0;
+    const frame = (t, f) => {
+      session.requestAnimationFrame(frame);
+      const pose = f.getViewerPose(space);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, session.renderState.baseLayer.framebuffer);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (!pose) return;
+      const p = pose.transform.position;
+      if (!start) start = { x: p.x, z: p.z };
+      const d = Math.hypot(p.x - start.x, p.z - start.z);
+      maxDist = Math.max(maxDist, d);
+      $('pill').textContent = `AR running ✓  moved ${d.toFixed(2)} m · height ${p.y.toFixed(2)} m`;
+    };
+    session.requestAnimationFrame(frame);
+    $('end').onclick = () => session.end();
+    session.addEventListener('end', () => { $('overlay').style.display = 'none'; log(`Session ended. Furthest walk: ${maxDist.toFixed(2)} m`); });
+  } catch (e) { log('requestSession failed: ' + e.name + ': ' + e.message); }
+};
+</script>
+</body>
+</html>
