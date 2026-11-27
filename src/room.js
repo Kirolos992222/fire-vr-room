@@ -80,7 +80,7 @@ export function buildShell() {
   const winY0 = 1.0, winY1 = 2.5;
   const solid = (x0, x1, y0, y1) => { const w = x1 - x0, h = y1 - y0; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pbr('painted_plaster_wall', [w / T, h / T], { color: 0xf4f4f2 })); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, ROOM.z1); m.rotation.y = Math.PI; m.receiveShadow = true; south.add(m); };
   solid(ROOM.x0, ROOM.x1, 0, winY0); solid(ROOM.x0, ROOM.x1, winY1, H);
-  const panes = [[-1.25, -0.15], [0.15, 1.25]];
+  const panes = [[-0.75, 0.75]];   // one window, centred on the south wall
   let last = ROOM.x0;
   const glass = new THREE.MeshBasicMaterial({ color: 0xf2f6fa });
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x8e9296, metalness: 0.6, roughness: 0.4 });

@@ -49,6 +49,25 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
 #arnote{font-size:13px;color:var(--mut);margin-top:12px;text-align:center}
 .safety{font-size:13px;background:#fff6e0;border:1px solid #f3d27a;border-radius:10px;padding:10px 12px;margin-bottom:16px;color:#5c4400}
 #start{overflow-y:auto;place-items:safe center}
+.opts{display:grid;gap:2px;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;padding:4px 12px}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-weight:500;cursor:pointer}
+.opt+.opt{border-top:1px solid var(--line)}
+.opt input[type=checkbox]{position:absolute;opacity:0;width:1px;height:1px}
+.opt i{flex:none;width:46px;height:28px;border-radius:14px;background:#cfd0cd;position:relative;transition:background .2s}
+.opt i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.opt input:checked+i{background:var(--red)}
+.opt input:checked+i::after{transform:translateX(18px)}
+.opt input:focus-visible+i{outline:3px solid #ffb400;outline-offset:2px}
+.opt select{font:inherit;font-size:16px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#fff;max-width:60%}
+.btn.small{min-height:44px;font-size:15px;color:var(--mut)}
+#ui.headset .top,#ui.headset #joy,#ui.headset .sheet .x,#ui.headset .row{display:none}
+#ui.headset #hint{top:calc(14px + var(--sat))}
+#ui.headset .sheet{pointer-events:none}
+#reticle{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;display:none;pointer-events:none}
+#reticle::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#fff calc(var(--p,0)*1turn),rgba(255,255,255,.25) 0);
+  -webkit-mask:radial-gradient(circle,transparent 12px,#000 13px);mask:radial-gradient(circle,transparent 12px,#000 13px);filter:drop-shadow(0 0 1px rgba(0,0,0,.6))}
+#reticle::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.45)}
+#ui.headset.cards #reticle{display:block}
 /* phone held sideways: title on the left, controls on the right */
 @media(max-height:520px) and (orientation:landscape){
   #start{padding:calc(10px + var(--sat)) calc(16px + var(--sar)) calc(10px + var(--sab)) calc(16px + var(--sal))}
@@ -148,20 +167,30 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
   <div class="card">
     <div class="band">
       <h1>Fire-Fighting Room</h1>
-      <p>Walk around a room fitted with real fire-safety equipment. Tap any item to learn what it does and what the Egyptian Fire Code says.</p>
+      <p>Stand in a room fitted with real fire-safety equipment, start a fire, and watch the sprinkler put it out.</p>
     </div>
     <div class="body">
       <div id="load"><i></i></div>
       <div id="loadtxt">Loading the room…</div>
       <ul>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><path d="M13 4a1 1 0 1 0 2 0 1 1 0 0 0-2 0M8 21l3-7 3 3v5M7 12l3-4 4 1 3 3"/></svg><span><b>Walk</b> with your legs, or use the joystick (the joystick button at the top hides it).</span></li>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg><span><b>Tap</b> a glowing marker or any equipment for its card.</span></li>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span><b>Tour</b> lists everything and takes you to it.</span></li>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="#ff7a2a" stroke="#b3121c" stroke-width="1.6"><path d="M12 22c4 0 7-2.8 7-6.8 0-3.2-2-5.6-3.6-7.4-.3 1.9-1.2 3.1-2.4 3.6.3-3.4-1-6.6-4-8.4.3 3.6-1.8 5.6-3.4 7.6C4.6 12.2 5 13.6 5 15.2 5 19.2 8 22 12 22z"/></svg><span><b>Fire!</b> Press the S Pen button (or 🔥) to start a fire and watch the sprinkler put it out.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2" fill="#b3121c"/></svg><span><b>Look around</b> by turning your head. You stay in one spot in the corner.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg><span><b>Just the objects</b>, each with its name next to it (you can switch names off below).</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="#ff7a2a" stroke="#b3121c" stroke-width="1.6"><path d="M12 22c4 0 7-2.8 7-6.8 0-3.2-2-5.6-3.6-7.4-.3 1.9-1.2 3.1-2.4 3.6.3-3.4-1-6.6-4-8.4.3 3.6-1.8 5.6-3.4 7.6C4.6 12.2 5 13.6 5 15.2 5 19.2 8 22 12 22z"/></svg><span><b>Fire!</b> Press the S Pen button to start a fire. Press again when it is over to reset.</span></li>
       </ul>
-      <div class="safety">Clear a space of about 3 × 3 m and start in the middle. The virtual room hides real furniture.</div>
-      <button class="btn primary" id="btn-ar" disabled>Walk in AR</button>
-      <button class="btn ghost" id="btn-screen" disabled>Explore on screen</button>
+      <div class="opts">
+        <label class="opt"><span>Sound</span><input type="checkbox" id="o-sound" checked><i></i></label>
+        <label class="opt"><span>Show the name next to each item</span><input type="checkbox" id="o-labels" checked><i></i></label>
+        <label class="opt sel"><span>Fire starts</span><select id="o-fire">
+          <option value="pen">with the S Pen button</option>
+          <option value="20">by itself after 20 s</option>
+          <option value="45">by itself after 45 s</option>
+          <option value="90">by itself after 90 s</option>
+        </select></label>
+      </div>
+      <button class="btn primary" id="btn-head" disabled>Enter the room</button>
+      <button class="btn ghost" id="btn-screen" disabled>Explore with touch</button>
+      <button class="btn ghost small" id="btn-ar" disabled>Walk in AR (experimental)</button>
+      <div class="safety">To leave the room, press the phone’s Back button.</div>
       <div id="arnote"></div>
     </div>
   </div>
@@ -178,7 +207,8 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
       <button class="ib hit" id="exit" aria-label="Leave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
   </div>
-  <div id="hint">Tap a glowing marker to learn about it</div>
+  <div id="hint" style="opacity:0"></div>
+  <div id="reticle"></div>
   <div id="rotate" class="hit"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M3 14a9 9 0 0 0 7 7M21 10a9 9 0 0 0-7-7"/><path d="M8 19l2 2-2 2M16 5l-2-2 2-2"/></svg><b>Turn your phone sideways</b><span>This room is best in landscape.</span><small style="opacity:.6;margin-top:14px">Tap to continue upright</small></div>
   <div id="joy" class="hit"><div id="knob"></div><span>Move</span></div>
 

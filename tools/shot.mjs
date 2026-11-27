@@ -14,5 +14,6 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pend[m.id]){pend[m.id](m.re
 const send=(method,params={})=>new Promise(r=>{const i=++id;pend[i]=r;ws.send(JSON.stringify({id:i,method,params}))});
 await send('Runtime.enable');await send('Emulation.setDeviceMetricsOverride',{width:+W,height:+H,deviceScaleFactor:1,mobile:false});
 await send('Page.navigate',{url});await sleep(+wait);
+if(process.env.EVAL){const e=await send('Runtime.evaluate',{expression:process.env.EVAL,returnByValue:true});console.log('EVAL',JSON.stringify(e.result&&e.result.value))}
 const r=await send('Page.captureScreenshot',{format:'jpeg',quality:85});fs.writeFileSync(out,Buffer.from(r.data,'base64'));
 console.log(out);for(const l of logs)console.log(l.slice(0,400));ws.close();ch.kill();process.exit(0);

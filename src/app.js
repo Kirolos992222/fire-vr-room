@@ -58,7 +58,7 @@ const manager = new THREE.LoadingManager();
 manager.onProgress = (_, done, total) => { $('load').firstElementChild.style.width = (100 * done / total) + '%'; };
 const gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
 const models = {}, items = [];
-let shell, pipes, lamps, markers = [], envMap = null, fire = null;
+let shell, pipes, lamps, markers = [], labels = [], envMap = null, fire = null;
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 new HDRLoader(manager).load('env/unfinished_office_1k.hdr', t => {
@@ -89,10 +89,11 @@ manager.onLoad = () => {
     }
   });
   buildMarkers();
+  buildLabels();
   buildTourList();
   buildCredits();
   $('loadtxt').textContent = 'Ready.';
-  $('btn-screen').disabled = false;
+  $('btn-screen').disabled = false; $('btn-head').disabled = false;
   checkAR();
   renderer.compile(scene, camera);
 };
@@ -113,6 +114,35 @@ function buildMarkers() {
     const s = new THREE.Sprite(mat); s.userData.itemId = it.id; s.renderOrder = 5;
     const p = markerPosition(it); s.position.copy(p); s.scale.setScalar(0.17);
     world.add(s); markers.push(s); it.marker = s;
+  }
+}
+// Name labels: a small sign next to each item, same size on screen at any distance.
+const SHORT = { 'gate-valve': 'Riser & control valve', 'hose-cabinet': 'Fire hose reel', 'ext-powder': 'Powder extinguisher',
+  'ext-co2': 'CO₂ extinguisher', 'brigade-inlet': 'Fire brigade inlet', 'exit-doors': 'Fire exit doors' };
+function labelTexture(text) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), F = 'bold 46px Barlow, system-ui, sans-serif';
+  x.font = F; const w = Math.ceil(x.measureText(text).width) + 56, h = 76;
+  c.width = w; c.height = h; x.font = F;
+  x.fillStyle = 'rgba(255,255,255,.94)'; x.beginPath(); x.roundRect(2, 2, w - 4, h - 4, 14); x.fill();
+  x.fillStyle = '#b3121c'; x.beginPath(); x.roundRect(2, 2, 12, h - 4, [14, 0, 0, 14]); x.fill();
+  x.fillStyle = '#1d1f22'; x.textBaseline = 'middle'; x.fillText(text, 30, h / 2 + 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return { t, aspect: w / h };
+}
+function labelPosition(it) {
+  const p = markerPosition(it);
+  if (['smoke-detector', 'heat-detector', 'sprinkler'].includes(it.id)) p.y -= 0.06;
+  return p;
+}
+function buildLabels() {
+  for (const it of items) {
+    const { t, aspect } = labelTexture(SHORT[it.id] || CARDS[it.id].name);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true }));
+    const H = 0.058;                     // fraction of screen height
+    const anchor = { 'ext-powder': [1, 0], 'ext-co2': [0, 0] }[it.id] || [0.5, 0];  // keep neighbours apart
+    s.scale.set(H * aspect, H, 1); s.center.set(anchor[0], anchor[1]);
+    s.position.copy(labelPosition(it)); s.renderOrder = 20; s.userData.itemId = it.id;
+    s.visible = false; world.add(s); labels.push(s);
   }
 }
 function itemNormal(it) {
@@ -176,24 +206,60 @@ $('rotate').addEventListener('beforexrselect', e => e.preventDefault());
 addEventListener('resize', checkRotate);
 screen.orientation?.addEventListener?.('change', checkRotate);
 
-$('btn-screen').onclick = () => { initAudio(); armPen(); if (matchMedia('(pointer: coarse)').matches) lockLandscape(true); startScreen(); };
-$('btn-ar').onclick = () => { initAudio(); armPen(); startAR(); };
+// ---------------------------------------------------------------- settings (chosen before entering)
+const OPT_IDS = ['o-sound', 'o-labels', 'o-fire'];
+try { const saved = JSON.parse(localStorage.getItem('opts') || '{}'); for (const id of OPT_IDS) if (id in saved) { const el = $(id); if (el.type === 'checkbox') el.checked = saved[id]; else el.value = saved[id]; } } catch {}
+function readOpts() {
+  const o = { sound: $('o-sound').checked, labels: $('o-labels').checked, fire: $('o-fire').value };
+  try { localStorage.setItem('opts', JSON.stringify({ 'o-sound': o.sound, 'o-labels': o.labels, 'o-fire': o.fire })); } catch {}
+  return o;
+}
+
+// Headset view: a fixed spot in the corner, looking toward the bin, turned only by the
+// phone's motion sensor (no camera tracking, so nothing drifts or disappears).
+const HEAD_POS = new THREE.Vector3(-1.12, 0, 1.18);
+$('btn-head').onclick = () => { const o = readOpts(); initAudio(); setMuted(!o.sound); armPen(); lockLandscape(true); startHeadset(o); };
+$('btn-screen').onclick = () => { const o = readOpts(); initAudio(); setMuted(!o.sound); armPen(); if (matchMedia('(pointer: coarse)').matches) lockLandscape(true); startScreen(); };
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.headset && S.mode !== 'none') stop(); });
+let autoFireTimer = 0;
+function startHeadset(o) {
+  S.mode = 'screen'; S.headset = true; S.cards = false;
+  $('ui').classList.add('headset'); enterUI(); setRoom();
+  for (const m of markers) m.visible = false;          // no info markers or cards in the headset
+  for (const l of labels) l.visible = o.labels;         // just a name next to each item
+  scene.background = BG;
+  rig.position.copy(HEAD_POS);
+  const target = fire ? fire.binPos : new THREE.Vector3(0.7, 0, -0.4);
+  // face a point between the bin and the doors so both are in view
+  const aim = new THREE.Vector3(target.x - 0.35, 0, target.z - 0.15);
+  S.headYaw = Math.atan2(-(aim.x - HEAD_POS.x), -(aim.z - HEAD_POS.z));
+  rig.rotation.set(0, S.headYaw, 0); S.yaw = 0; S.pitch = 0.08; applyLook();
+  S.calibrate = true; enableGyro();
+  clearTimeout(autoFireTimer);
+  if (o.fire !== 'pen') autoFireTimer = setTimeout(() => fireTrigger('auto'), +o.fire * 1000);
+}
+$('btn-ar').onclick = () => { const o = readOpts(); initAudio(); setMuted(!o.sound); armPen(); startAR(); };
 $('exit').onclick = () => { if (S.mode === 'ar') renderer.xr.getSession()?.end(); else stop(); };
 
 function enterUI() {
   $('start').style.display = 'none'; $('ui').classList.add('on'); checkRotate();
   const eb = document.getElementById('errbox'); if (eb) $('ui').appendChild(eb);
-  toast('Tap a glowing marker to learn about it. Press the S Pen button or 🔥 to start a fire.', 7000);
+  if (!S.headset) toast('Tap a glowing marker to learn about it. Press the S Pen button or 🔥 to start a fire.', 7000);
 }
 function stop() {
   S.mode = 'none'; $('ui').classList.remove('on'); $('start').style.display = '';
   closeSheets(); disableGyro(); unlockLandscape(); checkRotate();
+  S.headset = false; $('ui').classList.remove('headset'); clearTimeout(autoFireTimer);
+  rig.rotation.set(0, 0, 0); rig.position.set(0, 0, 0);
+  if (fire && fire.state.phase !== 'idle') fire.reset();
 }
 
 function startScreen() {
-  S.mode = 'screen'; enterUI(); setRoom('virtual');
+  S.mode = 'screen'; S.headset = false; enterUI(); setRoom('virtual');
+  for (const m of markers) m.visible = true;
+  for (const l of labels) l.visible = $('o-labels').checked;
   scene.background = BG;
-  rig.position.set(0, 0, 0); S.yaw = 0; S.pitch = 0; applyLook();
+  rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); S.yaw = 0; S.pitch = 0; applyLook();
   // On phones, look by moving the device.
   if (matchMedia('(pointer: coarse)').matches) enableGyro();
 }
@@ -231,6 +297,7 @@ function setRoom() {
 // ---------------------------------------------------------------- captions
 let toastTimer = 0;
 function toast(text, ms = 5500) {
+  if (S.headset) return;   // headset: no text on screen at all
   const h = $('hint'); h.textContent = text; h.style.opacity = 1;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { h.style.opacity = 0; }, ms);
 }
@@ -242,6 +309,7 @@ function fireTrigger(source) {
   const now = performance.now(); if (now - lastTrigger < 900) return; lastTrigger = now;
   closeSheets();
   if (!fire.trigger()) toast('The fire scenario is running. Watch the sprinkler!', 3000);
+  else if (source !== 'auto' && S.headset && fire.state.phase === 'idle') toast('Reset. Press the S Pen button to start the fire again.', 4000);
   else if (source === 'pen') console.log('S Pen trigger');
 }
 $('b-fire').onclick = () => fireTrigger('button');
@@ -321,7 +389,7 @@ let glowed = [];
 function highlight(id) {
   for (const m of glowed) { m.material.emissive?.copy(m.userData.e0); m.material.emissiveIntensity = m.userData.ei0; }
   glowed = [];
-  for (const mk of markers) mk.visible = true;
+  for (const mk of markers) mk.visible = !S.headset || S.cards;
   if (!id) return;
   const it = items.find(i => i.id === id); if (!it) return;
   it.object.traverse(o => {
@@ -343,7 +411,7 @@ function pickFromRay() {
 }
 // screen mode: tap vs drag
 let down = null;
-canvas.addEventListener('pointerdown', e => { if (S.mode !== 'screen') return; down = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, moved: false, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', e => { if (S.mode !== 'screen' || S.headset) return; down = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, moved: false, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
   if (!down || e.pointerId !== down.id) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y;
@@ -366,27 +434,57 @@ controller.addEventListener('select', () => {
   ray.setFromXRController(controller); ray.camera = renderer.xr.getCamera(); const id = pickFromRay(); if (id) openCard(id); else closeSheets();
 });
 
+// ---------------------------------------------------------------- gaze (headset): look at an item to open its card
+const G = { id: null, dwell: 0, away: 0, scroll: 0 };
+const gazeDir = new THREE.Vector3(), gazePos = new THREE.Vector3(), gazeQ = new THREE.Quaternion();
+function gaze(dt) {
+  camera.getWorldPosition(gazePos); camera.getWorldQuaternion(gazeQ);
+  gazeDir.set(0, 0, -1).applyQuaternion(gazeQ);
+  ray.set(gazePos, gazeDir); ray.camera = camera; ray.far = 8;
+  const id = pickFromRay();
+  if (id && id !== S.openId) {
+    if (id === G.id) G.dwell += dt; else { G.id = id; G.dwell = 0; }
+    if (G.dwell > 1.8) { openCard(id); G.dwell = 0; G.away = 0; G.scroll = 0; }
+  } else { G.id = id; G.dwell = 0; }
+  $('reticle').style.setProperty('--p', Math.min(1, G.dwell / 1.8).toFixed(3));
+  // close the card after looking away for a while; slowly scroll long cards
+  if (S.openId) {
+    if (id === S.openId) G.away = 0; else { G.away += dt; if (G.away > 3) closeSheets(); }
+    G.scroll += dt; const body = $('card');
+    if (G.scroll > 5 && body.scrollHeight > body.clientHeight) body.scrollTop += dt * 18;
+  }
+}
+
 // ---------------------------------------------------------------- look (screen mode)
 function applyLook() {
   if (S.gyro) return;
-  camera.rotation.set(0, 0, 0); rig.rotation.set(0, 0, 0);
+  camera.rotation.set(0, 0, 0);
   camera.quaternion.setFromEuler(new THREE.Euler(-S.pitch, -S.yaw, 0, 'YXZ'));
 }
 const ori = { alpha: 0, beta: 90, gamma: 0, ok: false };
-function onOri(e) { if (e.alpha == null) return; ori.alpha = e.alpha; ori.beta = e.beta; ori.gamma = e.gamma; if (!ori.ok) { ori.ok = true; S.gyroYawOffset = 0; S.gyroYawOffset0 = 0; ori.alpha0 = e.alpha; } }
+function onOri(e) { if (e.alpha == null) return; ori.alpha = e.alpha; ori.beta = e.beta; ori.gamma = e.gamma; if (!ori.ok) { ori.ok = true; S.gyroYawOffset = 0; S.gyroYawOffset0 = 0; S.calibrate = true; } }
 async function enableGyro() {
   try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return; } } catch { return; }
   window.addEventListener('deviceorientation', onOri); S.gyro = true;
 }
 function disableGyro() { window.removeEventListener('deviceorientation', onOri); S.gyro = false; ori.ok = false; }
 const zee = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), eul = new THREE.Euler(), q0 = new THREE.Quaternion();
+const qRaw = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), fwdTmp = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0);
 function gyroLook() {
   if (!ori.ok) return;
   const d = THREE.MathUtils.degToRad;
-  eul.set(d(ori.beta), d(ori.alpha - (ori.alpha0 || 0)) + (S.gyroYawOffset || 0), -d(ori.gamma), 'YXZ');
-  camera.quaternion.setFromEuler(eul); camera.quaternion.multiply(q1);
+  eul.set(d(ori.beta), d(ori.alpha) + (S.gyroYawOffset || 0), -d(ori.gamma), 'YXZ');
+  qRaw.setFromEuler(eul).multiply(q1);
   const so = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
-  camera.quaternion.multiply(q0.setFromAxisAngle(zee, -d(so)));
+  qRaw.multiply(q0.setFromAxisAngle(zee, -d(so)));
+  if (S.calibrate) {
+    // Whatever way the phone faces when you enter becomes "straight ahead" in the room.
+    fwdTmp.set(0, 0, -1).applyQuaternion(qRaw);
+    S.yawCorr = -Math.atan2(-fwdTmp.x, -fwdTmp.z); S.calibrate = false;
+    camera.quaternion.copy(qYaw.setFromAxisAngle(UPY, S.yawCorr || 0).multiply(qRaw));
+  }
+  qYaw.setFromAxisAngle(UPY, S.yawCorr || 0).multiply(qRaw);
+  camera.quaternion.slerp(qYaw, 0.55);  // light smoothing against sensor jitter
 }
 
 // ---------------------------------------------------------------- joystick
@@ -456,6 +554,7 @@ renderer.setAnimationLoop(() => {
   }
   if (S.mode === 'screen' && S.gyro) gyroLook();
   if (fire && !S.freezeFire) fire.update(dt, t);
+  if (S.headset && S.cards) gaze(dt);
 
   // markers pulse
   const s = 0.17 * (1 + 0.1 * Math.sin(t * 3.2));
@@ -472,7 +571,8 @@ addEventListener('resize', () => {
 // debug / screenshot hooks: ?view=x,z,yaw,pitch&card=id&auto=1
 const q = new URLSearchParams(location.search);
 if (q.get('auto')) {
-  const wait = () => { if (!items.length) return setTimeout(wait, 200); startScreen();
+  const wait = () => { if (!items.length || !fire) return setTimeout(wait, 200);
+    if (q.get('head')) startHeadset({ sound: false, labels: q.get('head') !== 'nolabels', fire: 'pen' }); else startScreen();
     if (q.get('view')) { const [x, z, yw, pt] = q.get('view').split(',').map(Number); rig.position.set(x, 0, z); S.yaw = yw || 0; S.pitch = pt || 0; disableGyro(); applyLook(); }
     if (q.get('card')) openCard(q.get('card'));
     if (q.get('hidehint')) $('hint').style.display = 'none';
