@@ -48,6 +48,21 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
 #loadtxt{font-size:13px;color:var(--mut);margin-bottom:14px}
 #arnote{font-size:13px;color:var(--mut);margin-top:12px;text-align:center}
 .safety{font-size:13px;background:#fff6e0;border:1px solid #f3d27a;border-radius:10px;padding:10px 12px;margin-bottom:16px;color:#5c4400}
+#start{overflow-y:auto;place-items:safe center}
+/* phone held sideways: title on the left, controls on the right */
+@media(max-height:520px) and (orientation:landscape){
+  #start{padding:calc(10px + var(--sat)) calc(16px + var(--sar)) calc(10px + var(--sab)) calc(16px + var(--sal))}
+  #start .card{width:min(780px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+  #start .band{padding:20px 22px;display:flex;flex-direction:column;justify-content:center}
+  #start .band::after{display:none}
+  #start h1{font-size:34px}
+  #start .body{padding:14px 18px}
+  #start ul{display:none}
+  #load{margin:2px 0 6px}#loadtxt{margin-bottom:8px}
+  .safety{margin-bottom:10px;padding:8px 10px}
+  .btn{min-height:46px;font-size:17px}
+  #arnote{margin-top:6px}
+}
 
 /* ---------- in-experience UI (also the WebXR DOM overlay root) ---------- */
 #ui{position:fixed;inset:0;z-index:10;pointer-events:none;display:none}
@@ -139,7 +154,7 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
       <div id="load"><i></i></div>
       <div id="loadtxt">Loading the room…</div>
       <ul>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><path d="M13 4a1 1 0 1 0 2 0 1 1 0 0 0-2 0M8 21l3-7 3 3v5M7 12l3-4 4 1 3 3"/></svg><span><b>Walk</b> with your legs, or use the joystick.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><path d="M13 4a1 1 0 1 0 2 0 1 1 0 0 0-2 0M8 21l3-7 3 3v5M7 12l3-4 4 1 3 3"/></svg><span><b>Walk</b> with your legs, or use the joystick (the joystick button at the top hides it).</span></li>
         <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg><span><b>Tap</b> a glowing marker or any equipment for its card.</span></li>
         <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span><b>Tour</b> lists everything and takes you to it.</span></li>
       </ul>
@@ -158,7 +173,7 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
     </div>
     <div class="tools">
       <button class="ib hit" id="b-tour" aria-label="Tour list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-      <button class="ib hit on" id="b-joy" aria-label="Show or hide joystick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg></button>
+      <button class="ib hit on" id="b-joy" aria-label="Show or hide joystick" title="Show / hide joystick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="18" rx="8" ry="3"/><path d="M12 18V9"/><circle cx="12" cy="6.5" r="3.2" fill="currentColor"/></svg></button>
       <button class="ib hit" id="b-snd" aria-label="Sound on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="sndwave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
       <button class="ib hit" id="b-info" aria-label="Credits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg></button>
       <button class="ib hit" id="exit" aria-label="Leave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
