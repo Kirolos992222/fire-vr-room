@@ -1,0 +1,33 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>viewer</title>
+<style>body{margin:0;background:#888}canvas{display:block}.l{position:absolute;color:#fff;font:13px system-ui;text-shadow:0 1px 2px #000}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../vendor/three/addons/"}}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const q=new URLSearchParams(location.search);
+const files=(q.get('f')||'').split(',').filter(Boolean);
+const dir=q.get('dir')||'../models-raw/';
+const fit=q.get('fit')!=='0';
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);r.toneMapping=THREE.ACESFilmicToneMapping;document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color(0x777777);
+s.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.04).texture;
+const cols=Math.ceil(Math.sqrt(files.length*16/9)),rows=Math.ceil(files.length/cols);
+const cam=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,0.01,100);
+// camera looks from +Z, slightly above, toward -Z. +X right, +Y up.
+const gap=1.6;cam.position.set((cols-1)*gap/2+1.2,(rows-1)*gap/2+1.4,  Math.max(cols,rows*1.8)*gap*1.15+2);cam.lookAt((cols-1)*gap/2,(rows-1)*gap/2-0.2,0);
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+let done=0;
+files.forEach((f,i)=>{loader.load(dir+f,g=>{
+  const o=g.scene;const b=new THREE.Box3().setFromObject(o);const size=b.getSize(new THREE.Vector3());const c=b.getCenter(new THREE.Vector3());
+  const k=fit?1/Math.max(size.x,size.y,size.z):1;const w=new THREE.Group();o.position.sub(c);w.add(o);w.scale.setScalar(k);
+  const x=(i%cols)*gap,y=(rows-1-Math.floor(i/cols))*gap;w.position.set(x,y,0);s.add(w);
+  const ax=new THREE.AxesHelper(0.7);ax.position.set(x,y,0);s.add(ax);
+  const p=new THREE.Vector3(x-0.6,y-0.6,0).project(cam);const d=document.createElement('div');d.className='l';
+  d.style.left=((p.x+1)/2*innerWidth)+'px';d.style.top=((1-p.y)/2*innerHeight)+'px';
+  d.textContent=f.replace('.glb','')+` [${size.x.toFixed(2)},${size.y.toFixed(2)},${size.z.toFixed(2)}]`;document.body.appendChild(d);
+  if(++done===files.length)console.log('loaded all');
+},undefined,e=>console.log('ERR',f,e.message));});
+r.setAnimationLoop(()=>r.render(s,cam));
+</script></body></html>
