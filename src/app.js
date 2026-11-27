@@ -1,0 +1,434 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { XREstimatedLight } from 'three/addons/webxr/XREstimatedLight.js';
+import { ROOM, buildShell, buildPipes, placeEquipment } from './room.js';
+import { CARDS, SOURCE } from './cards.js';
+import { initAudio, playBell, playWater, tick, setMuted, isMuted } from './audio.js';
+
+const $ = id => document.getElementById(id);
+const EYE = 1.6, SAFE_RADIUS = 1.5, SPEED = 1.4;
+const TOUR_ORDER = ['exit-doors', 'exit-sign', 'emergency-light', 'hose-cabinet', 'gate-valve', 'call-point', 'alarm-bell',
+  'smoke-detector', 'heat-detector', 'sprinkler', 'ext-powder', 'ext-co2', 'brigade-inlet'];
+
+// ---------------------------------------------------------------- renderer
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.xr.enabled = true;
+
+const scene = new THREE.Scene();
+const BG = new THREE.Color(0xe9e9e7);
+scene.background = BG;
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.02, 60);
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+rig.position.set(0, 0, 0); camera.position.set(0, EYE, 0);
+
+const world = new THREE.Group(); scene.add(world);   // moved by joystick/tour in AR
+
+// lights: daylight through the south windows + soft fill; HDRI gives reflections
+const hemi = new THREE.HemisphereLight(0xffffff, 0xb8b8b4, 1.25); world.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff6ea, 2.6);
+sun.position.set(-3.5, 6.5, 9); sun.target.position.set(0.5, 0, -2.5);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 25 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
+world.add(sun, sun.target);
+
+const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.28 }));
+shadowFloor.rotation.x = -Math.PI / 2; shadowFloor.position.set(0, 0.001, -2); shadowFloor.receiveShadow = true; shadowFloor.visible = false;
+world.add(shadowFloor);
+
+// ---------------------------------------------------------------- loading
+const MODELS = ['sprinkler', 'hose-cabinet', 'ext-powder', 'ext-co2', 'smoke-detector', 'heat-detector', 'call-point',
+  'alarm-bell', 'exit-sign', 'exit-doors', 'gate-valve', 'brigade-inlet', 'ceiling-lamp'];
+const manager = new THREE.LoadingManager();
+manager.onProgress = (_, done, total) => { $('load').firstElementChild.style.width = (100 * done / total) + '%'; };
+const gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+const models = {}, items = [];
+let shell, pipes, lamps, markers = [], envMap = null;
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+new HDRLoader(manager).load('env/unfinished_office_1k.hdr', t => {
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  envMap = pmrem.fromEquirectangular(t).texture; t.dispose();
+  scene.environment = envMap; scene.environmentIntensity = 1.0;
+});
+for (const name of MODELS) gltf.load(`models/${name}.glb`, g => { models[name] = g.scene; }, undefined, e => console.error(name, e));
+
+manager.onLoad = () => {
+  shell = buildShell(); world.add(shell);
+  pipes = buildPipes(); world.add(pipes.group);
+  const eq = placeEquipment(models, pipes); world.add(eq.root); items.push(...eq.items);
+  lamps = new THREE.Group(); world.add(lamps);
+  for (const x of [-1.5, 1.5]) for (const z of [-5, -2, 1]) {
+    const l = models['ceiling-lamp'].clone(); l.position.set(x, ROOM.h, z);
+    l.traverse(o => { if (o.isMesh) { o.castShadow = false; const m = o.material; if (m.emissiveMap) { m.emissive.set(0xfff1d6); m.emissiveIntensity = 3; } } });
+    lamps.add(l);
+  }
+  buildMarkers();
+  buildTourList();
+  buildCredits();
+  $('loadtxt').textContent = 'Ready.';
+  $('btn-screen').disabled = false;
+  checkAR();
+  renderer.compile(scene, camera);
+};
+
+// ---------------------------------------------------------------- markers
+function markerTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 20, 64, 64, 64); g.addColorStop(0, 'rgba(255,60,50,.55)'); g.addColorStop(1, 'rgba(255,60,50,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  x.beginPath(); x.arc(64, 64, 34, 0, 7); x.fillStyle = '#fff'; x.fill();
+  x.lineWidth = 7; x.strokeStyle = '#b3121c'; x.stroke();
+  x.fillStyle = '#b3121c'; x.font = 'bold 44px Barlow, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('i', 64, 67);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function buildMarkers() {
+  const mat = new THREE.SpriteMaterial({ map: markerTexture(), depthTest: true, transparent: true });
+  for (const it of items) {
+    const s = new THREE.Sprite(mat); s.userData.itemId = it.id; s.renderOrder = 5;
+    const p = markerPosition(it); s.position.copy(p); s.scale.setScalar(0.17);
+    world.add(s); markers.push(s); it.marker = s;
+  }
+}
+function itemNormal(it) {
+  // Direction an item faces into the room (wall items), or null.
+  const holder = it.object; const n = new THREE.Vector3(0, 0, 1).applyQuaternion(holder.quaternion);
+  return n;
+}
+function markerPosition(it) {
+  const b = it.box, c = it.anchor.clone();
+  if (['smoke-detector', 'heat-detector', 'sprinkler'].includes(it.id)) return c.add(new THREE.Vector3(0, -0.14, 0));
+  if (['ext-powder', 'ext-co2'].includes(it.id)) return new THREE.Vector3(c.x, b.max.y + 0.14, c.z);
+  if (it.id === 'exit-doors') return new THREE.Vector3(c.x + 0.55, 1.45, b.max.z + 0.12);
+  if (it.id === 'gate-valve') return c.add(new THREE.Vector3(0.38, 0.15, 0));
+  const n = itemNormal(it); const depth = (b.max.clone().sub(b.min)).dot(new THREE.Vector3(Math.abs(n.x), 0, Math.abs(n.z)));
+  return c.add(n.multiplyScalar(depth / 2 + 0.1)).add(new THREE.Vector3(0, Math.max(0.1, (b.max.y - b.min.y) / 2 + 0.08), 0));
+}
+// Where to stand to look at an item.
+function viewPoint(it) {
+  const a = it.anchor;
+  let dir;
+  if (['smoke-detector', 'heat-detector', 'sprinkler'].includes(it.id)) dir = new THREE.Vector3(0, 0, 1);
+  else if (['ext-powder', 'ext-co2'].includes(it.id)) dir = new THREE.Vector3(-1, 0, 0);
+  else dir = itemNormal(it);
+  const dist = ['exit-doors'].includes(it.id) ? 3.0 : ['smoke-detector', 'heat-detector', 'sprinkler'].includes(it.id) ? 1.6 : 1.5;
+  const p = new THREE.Vector3(a.x, 0, a.z).addScaledVector(dir.setY(0).normalize(), dist);
+  p.x = THREE.MathUtils.clamp(p.x, ROOM.x0 + 0.5, ROOM.x1 - 0.5); p.z = THREE.MathUtils.clamp(p.z, ROOM.z0 + 0.5, ROOM.z1 - 0.5);
+  return p;
+}
+
+// ---------------------------------------------------------------- AR support
+let arSupported = false;
+async function checkAR() {
+  try { arSupported = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch { arSupported = false; }
+  $('btn-ar').disabled = !arSupported;
+  $('arnote').textContent = arSupported ? '' : 'AR walking needs Chrome on an ARCore Android phone. You can still explore on screen.';
+}
+
+// ---------------------------------------------------------------- state
+const S = { mode: 'none', room: 'virtual', joy: new THREE.Vector2(), keys: {}, yaw: 0, pitch: 0, gyro: false,
+  tween: null, openId: null, xrLight: null, lastWarn: 0 };
+
+// ---------------------------------------------------------------- start / exit
+$('btn-screen').onclick = () => { initAudio(); startScreen(); };
+$('btn-ar').onclick = () => { initAudio(); startAR(); };
+$('exit').onclick = () => { if (S.mode === 'ar') renderer.xr.getSession()?.end(); else stop(); };
+
+function enterUI() {
+  $('start').style.display = 'none'; $('ui').classList.add('on');
+  setTimeout(() => { $('hint').style.opacity = 0; }, 6000);
+}
+function stop() {
+  S.mode = 'none'; $('ui').classList.remove('on'); $('start').style.display = '';
+  closeSheets(); disableGyro();
+}
+
+function startScreen() {
+  S.mode = 'screen'; enterUI(); setRoom('virtual');
+  scene.background = BG;
+  rig.position.set(0, 0, 0); S.yaw = 0; S.pitch = 0; applyLook();
+  $('m-real').disabled = true; $('m-real').title = 'Available in AR';
+  // On phones, look by moving the device.
+  if (matchMedia('(pointer: coarse)').matches) enableGyro();
+}
+
+async function startAR() {
+  let session;
+  try {
+    session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: ['dom-overlay', 'light-estimation'],
+      domOverlay: { root: $('ui') },
+    });
+  } catch (e) { $('arnote').textContent = 'Could not start AR: ' + e.message; return; }
+  S.mode = 'ar'; enterUI(); $('m-real').disabled = false;
+  rig.position.set(0, 0, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
+  world.position.set(0, 0, 0); world.rotation.set(0, 0, 0);
+  scene.background = null;
+  renderer.xr.setReferenceSpaceType('local-floor');
+  await renderer.xr.setSession(session);
+  setRoom('virtual');
+  // Light estimation (used in "My room" mode so objects match the real light)
+  const xl = new XREstimatedLight(renderer);
+  xl.addEventListener('estimationstart', () => { S.xrLight = xl; if (S.room === 'real') applyRoomLighting(); });
+  xl.addEventListener('estimationend', () => { S.xrLight = null; applyRoomLighting(); });
+  S.xrLightObj = xl;
+  session.addEventListener('end', () => {
+    if (S.xrLightObj) { S.xrLightObj.removeFromParent(); S.xrLightObj = null; S.xrLight = null; }
+    camera.position.set(0, EYE, 0); world.position.set(0, 0, 0); world.rotation.set(0, 0, 0);
+    $('warn').classList.remove('on'); stop();
+  });
+}
+
+// ---------------------------------------------------------------- room switch
+$('m-virtual').onclick = () => { tick(); setRoom('virtual'); };
+$('m-real').onclick = () => { tick(); setRoom('real'); };
+function setRoom(r) {
+  S.room = r;
+  $('m-virtual').classList.toggle('on', r === 'virtual'); $('m-real').classList.toggle('on', r === 'real');
+  if (shell) shell.visible = r === 'virtual';
+  if (lamps) lamps.visible = r === 'virtual';
+  shadowFloor.visible = r === 'real';
+  world.traverse(o => { if (o.userData.backplate) o.visible = r === 'real'; });
+  applyRoomLighting();
+}
+function applyRoomLighting() {
+  const real = S.room === 'real' && S.mode === 'ar';
+  const est = real && S.xrLight;
+  if (S.xrLightObj) { if (est) world.add(S.xrLightObj); else S.xrLightObj.removeFromParent(); }
+  scene.environment = est && S.xrLight.environment ? S.xrLight.environment : envMap;
+  hemi.visible = !est; sun.visible = true;
+  sun.intensity = real ? 1.4 : 2.6;
+}
+
+// ---------------------------------------------------------------- toolbar
+$('b-joy').onclick = () => { tick(); const on = $('joy').classList.toggle('off'); $('b-joy').classList.toggle('on', !on); try { localStorage.setItem('joy', on ? 'off' : 'on'); } catch {} };
+try { if (localStorage.getItem('joy') === 'off') { $('joy').classList.add('off'); $('b-joy').classList.remove('on'); } } catch {}
+$('b-snd').onclick = () => { setMuted(!isMuted()); $('b-snd').classList.toggle('on', isMuted()); $('sndwave').style.opacity = isMuted() ? 0.15 : 1; tick(); };
+$('b-tour').onclick = () => { tick(); openSheet('tour'); };
+$('b-info').onclick = () => { tick(); openSheet('credits'); };
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { tick(); closeSheets(); });
+
+// Keep taps on the UI from also counting as taps into the AR scene.
+document.querySelectorAll('#ui .hit').forEach(el => el.addEventListener('beforexrselect', e => e.preventDefault()));
+
+function openSheet(id) { closeSheets(); $(id).classList.add('on'); }
+function closeSheets() { document.querySelectorAll('.sheet').forEach(s => s.classList.remove('on')); S.openId = null; highlight(null); }
+
+// ---------------------------------------------------------------- cards
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function openCard(id) {
+  const c = CARDS[id]; if (!c) return;
+  tick(); S.openId = id; highlight(id);
+  $('c-grp').textContent = c.group; $('c-name').textContent = c.name;
+  const code = c.code.map(([t, ref]) => `<li>${esc(t)}<cite>${esc(ref)}</cite></li>`).join('');
+  $('c-body').innerHTML = `
+    <h3>What it is</h3><p>${esc(c.what)}</p>
+    <h3>How it works${c.general ? '<span class="gen">general practice</span>' : ''}</h3><p>${esc(c.how)}</p>
+    <h3>What the code says</h3><ul class="code">${code}</ul>
+    ${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
+    <div class="row">${c.sound ? `<button class="btn primary" id="c-play">▶ Play sound</button>` : ''}<button class="btn ghost" id="c-go" style="margin-top:0">Take me there</button></div>
+    <div class="src">${esc(SOURCE)}</div>`;
+  if (c.sound) $('c-play').onclick = () => (c.sound === 'bell' ? playBell() : playWater());
+  $('c-go').onclick = () => goTo(id);
+  for (const b of $('c-body').querySelectorAll('button')) b.addEventListener('beforexrselect', e => e.preventDefault());
+  $('c-body').scrollTop = 0; openSheet('card'); S.openId = id; highlight(id);
+}
+
+function buildTourList() {
+  $('t-list').innerHTML = TOUR_ORDER.map((id, i) => `<button class="titem" data-id="${id}"><i>${i + 1}</i><span><b>${esc(CARDS[id].name)}</b><small>${esc(CARDS[id].group)}</small></span></button>`).join('');
+  $('t-list').querySelectorAll('.titem').forEach(b => {
+    b.addEventListener('beforexrselect', e => e.preventDefault());
+    b.onclick = () => { const id = b.dataset.id; closeSheets(); goTo(id, () => openCard(id)); };
+  });
+}
+function buildCredits() {
+  const list = [
+    ['Sprinkler Head Without Bulb', 'ccych'], ['Fire Hose Cabinet', 'RED2000'], ['Fire Extinguisher', 'loichuet1'], ['CO2 Fire Ext', 'ASA21'],
+    ['Apollo Smoke Detector', 'dylanheyes'], ['Simple smoke detector', 'sousinho'], ['Manual Emergency Fire Alarm Button', 'sinnervoncrawsz'],
+    ['School Alarm Bell', 'almartin'], ['Exit Sign Board', 'roy.3dartist'], ['Fire Escape / Exit Doors', 'bloobloo'], ['Wedge gate valve', 'kozlovchik'],
+    ['Fire Department Connection Standpipe', 'SmallpolyArt']];
+  $('cr-list').innerHTML = list.map(([n, a]) => `<li>“${esc(n)}” by ${esc(a)}. Resized and compressed for phones.</li>`).join('');
+}
+
+// selected item glows softly
+let glowed = [];
+function highlight(id) {
+  for (const m of glowed) { m.material.emissive?.copy(m.userData.e0); m.material.emissiveIntensity = m.userData.ei0; }
+  glowed = [];
+  for (const mk of markers) mk.visible = true;
+  if (!id) return;
+  const it = items.find(i => i.id === id); if (!it) return;
+  it.object.traverse(o => {
+    if (o.isMesh && o.material && o.material.emissive && !Array.isArray(o.material)) {
+      if (!o.userData.cloned) { o.material = o.material.clone(); o.userData.cloned = true; }
+      o.userData.e0 = o.material.emissive.clone(); o.userData.ei0 = o.material.emissiveIntensity;
+      o.material.emissive.set(0x3a120a); o.material.emissiveIntensity = 0.6; glowed.push(o);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- picking
+const ray = new THREE.Raycaster();
+function pickFromRay() {
+  const targets = [...markers, ...items.map(i => i.object)];
+  const hits = ray.intersectObjects(targets, true);
+  for (const h of hits) { let o = h.object; while (o && !o.userData.itemId) o = o.parent; if (o) return o.userData.itemId; }
+  return null;
+}
+// screen mode: tap vs drag
+let down = null;
+canvas.addEventListener('pointerdown', e => { if (S.mode !== 'screen') return; down = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, moved: false, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (!down || e.pointerId !== down.id) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (Math.hypot(dx, dy) > 6) down.moved = true;
+  if (down.moved && !S.gyro) { S.yaw = down.yaw + dx * 0.0042; S.pitch = THREE.MathUtils.clamp(down.pitch + dy * 0.0042, -1.3, 1.3); applyLook(); }
+  if (down.moved && S.gyro) { S.gyroYawOffset = (S.gyroYawOffset0 ?? 0) + dx * 0.0042; }
+});
+canvas.addEventListener('pointerup', e => {
+  if (!down) return;
+  if (!down.moved) {
+    const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    ray.setFromCamera(ndc, camera); const id = pickFromRay(); if (id) openCard(id); else closeSheets();
+  }
+  S.gyroYawOffset0 = S.gyroYawOffset; down = null;
+});
+// AR mode: screen taps arrive as XR "select"
+const controller = renderer.xr.getController(0); scene.add(controller);
+controller.addEventListener('select', () => {
+  if (S.mode !== 'ar') return;
+  ray.setFromXRController(controller); const id = pickFromRay(); if (id) openCard(id); else closeSheets();
+});
+
+// ---------------------------------------------------------------- look (screen mode)
+function applyLook() {
+  if (S.gyro) return;
+  camera.rotation.set(0, 0, 0); rig.rotation.set(0, 0, 0);
+  camera.quaternion.setFromEuler(new THREE.Euler(-S.pitch, -S.yaw, 0, 'YXZ'));
+}
+const ori = { alpha: 0, beta: 90, gamma: 0, ok: false };
+function onOri(e) { if (e.alpha == null) return; ori.alpha = e.alpha; ori.beta = e.beta; ori.gamma = e.gamma; if (!ori.ok) { ori.ok = true; S.gyroYawOffset = 0; S.gyroYawOffset0 = 0; ori.alpha0 = e.alpha; } }
+async function enableGyro() {
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return; } } catch { return; }
+  window.addEventListener('deviceorientation', onOri); S.gyro = true;
+}
+function disableGyro() { window.removeEventListener('deviceorientation', onOri); S.gyro = false; ori.ok = false; }
+const zee = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), eul = new THREE.Euler(), q0 = new THREE.Quaternion();
+function gyroLook() {
+  if (!ori.ok) return;
+  const d = THREE.MathUtils.degToRad;
+  eul.set(d(ori.beta), d(ori.alpha - (ori.alpha0 || 0)) + (S.gyroYawOffset || 0), -d(ori.gamma), 'YXZ');
+  camera.quaternion.setFromEuler(eul); camera.quaternion.multiply(q1);
+  const so = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  camera.quaternion.multiply(q0.setFromAxisAngle(zee, -d(so)));
+}
+
+// ---------------------------------------------------------------- joystick
+{
+  const joy = $('joy'), knob = $('knob'); let id = null, cx = 0, cy = 0; const R = 50;
+  const set = (x, y) => { const v = new THREE.Vector2(x, y); if (v.length() > R) v.setLength(R); knob.style.transform = `translate(${v.x}px,${v.y}px)`; S.joy.set(v.x / R, v.y / R); };
+  joy.addEventListener('pointerdown', e => { id = e.pointerId; joy.setPointerCapture(id); const r = joy.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; set(e.clientX - cx, e.clientY - cy); e.stopPropagation(); });
+  joy.addEventListener('pointermove', e => { if (e.pointerId === id) set(e.clientX - cx, e.clientY - cy); });
+  const end = e => { if (e.pointerId !== id) return; id = null; set(0, 0); };
+  joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+}
+addEventListener('keydown', e => { S.keys[e.code] = true; });
+addEventListener('keyup', e => { S.keys[e.code] = false; });
+
+// ---------------------------------------------------------------- tour: glide to an item
+const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+function viewerPose() {
+  // Position + flat forward direction of the viewer in scene space.
+  const cam = S.mode === 'ar' ? renderer.xr.getCamera() : camera;
+  cam.getWorldPosition(tmpV); cam.getWorldQuaternion(tmpQ);
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(tmpQ); f.y = 0; f.normalize();
+  return { p: tmpV.clone(), f };
+}
+function goTo(id, then) {
+  const it = items.find(i => i.id === id); if (!it) return;
+  const P = viewPoint(it), A = it.anchor;
+  const look = new THREE.Vector3(A.x - P.x, 0, A.z - P.z).normalize();
+  if (S.mode === 'screen') {
+    const from = rig.position.clone(), yaw0 = S.yaw;
+    const yaw1 = Math.atan2(look.x, -look.z);
+    let dy = yaw1 - yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const pitch1 = -Math.atan2(A.y - EYE, Math.hypot(A.x - P.x, A.z - P.z));
+    const p0 = S.pitch;
+    if (S.gyro) disableGyro();
+    S.tween = { t: 0, dur: 1.3, step: k => { rig.position.lerpVectors(from, P, k); S.yaw = yaw0 + dy * k; S.pitch = p0 + (pitch1 - p0) * k; applyLook(); }, then };
+  } else if (S.mode === 'ar') {
+    // Move and turn the virtual world so the item ends up in front of the visitor.
+    const { p: U, f: F } = viewerPose();
+    const r0 = world.rotation.y, pos0 = world.position.clone();
+    const angLook = Math.atan2(look.x, look.z), angF = Math.atan2(F.x, F.z);
+    let r1 = angF - angLook; r1 = r0 + Math.atan2(Math.sin(r1 - r0), Math.cos(r1 - r0));
+    const pos1 = new THREE.Vector3(U.x, 0, U.z).sub(new THREE.Vector3(P.x, 0, P.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), r1));
+    S.tween = { t: 0, dur: 1.4, step: k => { world.rotation.y = r0 + (r1 - r0) * k; world.position.lerpVectors(pos0, pos1, k); }, then };
+  }
+}
+
+// ---------------------------------------------------------------- frame loop
+const clock = new THREE.Timer();
+const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  clock.update(); const dt = Math.min(clock.getDelta(), 0.05), t = clock.getElapsed();
+  if (S.tween) { const tw = S.tween; tw.t += dt / tw.dur; const k = tw.t >= 1 ? 1 : 0.5 - Math.cos(Math.PI * tw.t) / 2; tw.step(k); if (tw.t >= 1) { S.tween = null; tw.then && tw.then(); } }
+
+  // movement input: joystick + keys
+  let mx = S.joy.x, my = S.joy.y;
+  if (S.keys.KeyW || S.keys.ArrowUp) my -= 1; if (S.keys.KeyS || S.keys.ArrowDown) my += 1;
+  if (S.keys.KeyA) mx -= 1; if (S.keys.KeyD) mx += 1;
+  if (S.mode === 'screen' && (S.keys.ArrowLeft || S.keys.ArrowRight)) { S.yaw += (S.keys.ArrowRight ? 1 : -1) * dt * 1.6; applyLook(); }
+  if (S.mode !== 'none' && (Math.abs(mx) > 0.05 || Math.abs(my) > 0.05) && !S.tween) {
+    const { f } = viewerPose(); fwd.copy(f); right.set(-f.z, 0, f.x);
+    const move = new THREE.Vector3().addScaledVector(fwd, -my).addScaledVector(right, mx).multiplyScalar(SPEED * dt);
+    if (S.mode === 'screen') {
+      rig.position.add(move);
+      rig.position.x = THREE.MathUtils.clamp(rig.position.x, ROOM.x0 + 0.35, ROOM.x1 - 0.35);
+      rig.position.z = THREE.MathUtils.clamp(rig.position.z, ROOM.z0 + 0.35, ROOM.z1 - 0.35);
+    } else world.position.sub(move);
+  }
+  if (S.mode === 'screen' && S.gyro) gyroLook();
+
+  // safe-zone warning (real steps only; joystick moves the world, not you)
+  if (S.mode === 'ar') {
+    const xc = renderer.xr.getCamera(); xc.getWorldPosition(tmpV);
+    const far = Math.hypot(tmpV.x, tmpV.z) > SAFE_RADIUS;
+    $('warn').classList.toggle('on', far);
+  }
+
+  // markers pulse
+  const s = 0.17 * (1 + 0.1 * Math.sin(t * 3.2));
+  for (const m of markers) m.scale.setScalar(m.userData.itemId === S.openId ? 0.22 : s);
+
+  renderer.render(scene, camera);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// debug / screenshot hooks: ?view=x,z,yaw,pitch&card=id&auto=1
+const q = new URLSearchParams(location.search);
+if (q.get('auto')) {
+  const wait = () => { if (!items.length) return setTimeout(wait, 200); startScreen();
+    if (q.get('view')) { const [x, z, yw, pt] = q.get('view').split(',').map(Number); rig.position.set(x, 0, z); S.yaw = yw || 0; S.pitch = pt || 0; disableGyro(); applyLook(); }
+    if (q.get('card')) openCard(q.get('card'));
+    if (q.get('hidehint')) $('hint').style.display = 'none';
+    if (q.get('noui')) $('ui').style.visibility = 'hidden';
+  };
+  wait();
+}
+window.__app = { S, items, rig, camera, world, openCard, goTo };

@@ -1,3 +1,187 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fire-fighting room</title></head>
-<body style="font:17px system-ui;padding:24px"><h1>Fire-fighting room</h1><p>Coming soon. <a href="probe/">Run the phone AR check</a>.</p></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b3121c">
+<title>Fire-Fighting Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE   calm safety-training signage: clear, practical, a little official
+IDEA    the room is the lesson; the UI behaves like fire-safety signage stuck on glass
+PICTURE the live 3D/AR room fills the screen; UI is small floating plates
+COLOUR  fire red #b3121c lead, white plates, graphite text, signage green for "go"
+TYPE    Barlow Condensed for titles (sign lettering), Barlow for text
+*/
+:root{--red:#b3121c;--red-d:#8e0d15;--ink:#1d1f22;--mut:#5d6166;--plate:rgba(255,255,255,.94);--line:rgba(0,0,0,.1);--go:#0b7a3e;
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#e9e9e7;color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overscroll-behavior:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:3px solid #ffb400;outline-offset:2px}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+
+/* ---------- start screen ---------- */
+#start{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:calc(24px + var(--sat)) 20px calc(24px + var(--sab));
+  background:linear-gradient(180deg,rgba(255,255,255,.25),rgba(255,255,255,.88) 46%),url(hero.jpg) center/cover;}
+#start .card{width:min(460px,100%);background:#fff;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.18);overflow:hidden}
+#start .band{background:var(--red);color:#fff;padding:22px 22px 18px;position:relative}
+#start .band::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:repeating-linear-gradient(-45deg,var(--red) 0 10px,#fff 10px 20px);opacity:.9}
+#start h1{font-size:40px;letter-spacing:.01em}
+#start .band p{margin:6px 0 0;opacity:.92}
+#start .body{padding:26px 22px 22px}
+#start ul{margin:0 0 18px;padding:0;list-style:none;display:grid;gap:8px}
+#start li{display:flex;gap:10px;align-items:flex-start;color:var(--mut)}
+#start li b{color:var(--ink);font-weight:600}
+#start li svg{flex:none;margin-top:3px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border-radius:12px;font-weight:600;font-size:18px;padding:12px 16px}
+.btn.primary{background:var(--red);color:#fff}
+.btn.primary:active{background:var(--red-d)}
+.btn.ghost{background:#f1f1ef;color:var(--ink);margin-top:10px}
+.btn[disabled]{opacity:.45;pointer-events:none}
+#load{height:6px;background:#eee;border-radius:3px;overflow:hidden;margin:4px 0 16px}
+#load i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
+#loadtxt{font-size:13px;color:var(--mut);margin-bottom:14px}
+#arnote{font-size:13px;color:var(--mut);margin-top:12px;text-align:center}
+.safety{font-size:13px;background:#fff6e0;border:1px solid #f3d27a;border-radius:10px;padding:10px 12px;margin-bottom:16px;color:#5c4400}
+
+/* ---------- in-experience UI (also the WebXR DOM overlay root) ---------- */
+#ui{position:fixed;inset:0;z-index:10;pointer-events:none;display:none}
+#ui.on{display:block}
+#ui .hit{pointer-events:auto}
+.top{position:absolute;top:calc(12px + var(--sat));left:calc(12px + var(--sal));right:calc(12px + var(--sar));display:flex;gap:8px;align-items:center;justify-content:space-between}
+.seg{display:flex;background:var(--plate);border-radius:30px;padding:4px;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.seg button{padding:8px 14px;border-radius:24px;font-weight:600;font-size:14px;color:var(--mut);min-height:38px;white-space:nowrap}
+.seg button.on{background:var(--red);color:#fff}
+.tools{display:flex;gap:8px}
+.ib{width:44px;height:44px;border-radius:50%;background:var(--plate);display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.ib.on{background:var(--red);color:#fff}
+.ib svg{width:22px;height:22px}
+#exit{background:#1d1f22;color:#fff}
+
+#hint{position:absolute;left:50%;top:calc(70px + var(--sat));transform:translateX(-50%);background:rgba(29,31,34,.82);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;white-space:nowrap;transition:opacity .4s}
+#warn{position:absolute;left:12px;right:12px;top:calc(68px + var(--sat));background:#ffb400;color:#1d1f22;border-radius:12px;padding:12px 14px;font-weight:600;display:none;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+#warn.on{display:block}
+#warn small{display:block;font-weight:500}
+
+/* joystick */
+#joy{position:absolute;left:calc(22px + var(--sal));bottom:calc(26px + var(--sab));width:132px;height:132px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.35),rgba(255,255,255,.18));border:2px solid rgba(255,255,255,.75);box-shadow:0 6px 20px rgba(0,0,0,.18);touch-action:none}
+#joy.off{display:none}
+#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:var(--red);box-shadow:0 4px 12px rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.3)}
+#joy span{position:absolute;inset:auto 0 -24px;text-align:center;font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+
+/* bottom sheet card */
+.sheet{position:absolute;left:calc(10px + var(--sal));right:calc(10px + var(--sar));bottom:calc(10px + var(--sab));max-height:62vh;overflow:auto;background:#fff;border-radius:18px;
+  box-shadow:0 -6px 30px rgba(0,0,0,.25);transform:translateY(calc(100% + 30px));transition:transform .35s cubic-bezier(.2,.8,.2,1);overscroll-behavior:contain}
+.sheet.on{transform:none}
+@media(min-width:760px){.sheet{left:auto;width:420px;right:calc(16px + var(--sar));top:calc(76px + var(--sat));bottom:auto;max-height:calc(100vh - 100px);transform:translateX(calc(100% + 40px))}.sheet.on{transform:none}}
+.sheet header{position:sticky;top:0;background:#fff;padding:16px 56px 10px 18px;border-bottom:1px solid var(--line);z-index:1}
+.sheet header .grp{font-size:13px;color:var(--red);font-weight:600}
+.sheet header h2{font-size:28px}
+.sheet .x{position:absolute;right:8px;top:10px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--mut)}
+.sheet .in{padding:14px 18px 20px}
+.sheet h3{font-size:18px;margin:14px 0 4px;color:var(--ink)}
+.sheet p{margin:0 0 6px}
+.code{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.code li{background:#f6f6f4;border-left:4px solid var(--red);border-radius:6px;padding:9px 11px}
+.code li cite{display:block;font-style:normal;font-size:13px;color:var(--mut);margin-top:3px;white-space:nowrap}
+.note{font-size:14px;background:#fff6e0;border-radius:8px;padding:9px 11px;margin-top:10px;color:#5c4400}
+.gen{display:inline-block;font-size:12px;background:#e8f3ec;color:var(--go);border-radius:10px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+.src{font-size:12px;color:var(--mut);margin-top:12px}
+.row{display:flex;gap:8px;margin-top:14px}
+.row .btn{min-height:46px;font-size:16px}
+
+/* tour list */
+#tour .in{padding:6px 10px 14px}
+.titem{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 8px;border-radius:10px;min-height:52px}
+.titem:active{background:#f3f3f1}
+.titem i{flex:none;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:14px}
+.titem b{display:block;font-weight:600}
+.titem small{color:var(--mut)}
+#credits .in li{margin-bottom:8px;font-size:14px}
+#credits a{color:var(--red)}
+</style>
+<script>
+// Local preview loads three.js from the install folder; the published site uses vendor/.
+{ const local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  const im = document.createElement('script'); im.type = 'importmap';
+  im.textContent = JSON.stringify({ imports: {
+    three: local ? './node_modules/three/build/three.module.js' : './vendor/three/three.module.js',
+    'three/addons/': './vendor/three/addons/' } });
+  document.currentScript.after(im); }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<section id="start">
+  <div class="card">
+    <div class="band">
+      <h1>Fire-Fighting Room</h1>
+      <p>Walk around a room fitted with real fire-safety equipment. Tap any item to learn what it does and what the Egyptian Fire Code says.</p>
+    </div>
+    <div class="body">
+      <div id="load"><i></i></div>
+      <div id="loadtxt">Loading the room…</div>
+      <ul>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><path d="M13 4a1 1 0 1 0 2 0 1 1 0 0 0-2 0M8 21l3-7 3 3v5M7 12l3-4 4 1 3 3"/></svg><span><b>Walk</b> with your legs, or use the joystick.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg><span><b>Tap</b> a glowing marker or any equipment for its card.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span><b>Tour</b> lists everything and takes you to it.</span></li>
+      </ul>
+      <div class="safety">Before walking in AR, clear the space around you. The virtual room hides real furniture.</div>
+      <button class="btn primary" id="btn-ar" disabled>Walk in AR</button>
+      <button class="btn ghost" id="btn-screen" disabled>Explore on screen</button>
+      <div id="arnote"></div>
+    </div>
+  </div>
+</section>
+
+<div id="ui">
+  <div class="top">
+    <div class="seg hit" id="modeseg" role="group" aria-label="Room">
+      <button id="m-virtual" class="on">Virtual room</button><button id="m-real">My room</button>
+    </div>
+    <div class="tools">
+      <button class="ib hit" id="b-tour" aria-label="Tour list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button class="ib hit on" id="b-joy" aria-label="Show or hide joystick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg></button>
+      <button class="ib hit" id="b-snd" aria-label="Sound on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="sndwave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+      <button class="ib hit" id="b-info" aria-label="Credits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg></button>
+      <button class="ib hit" id="exit" aria-label="Leave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </div>
+  <div id="hint">Tap a glowing marker to learn about it</div>
+  <div id="warn" class="hit">You are about 1.5 m from where you started.<small>Check for real obstacles, or stand still and use the joystick.</small></div>
+  <div id="joy" class="hit"><div id="knob"></div><span>Move</span></div>
+
+  <section class="sheet hit" id="card" aria-live="polite">
+    <header><div class="grp" id="c-grp"></div><h2 id="c-name"></h2><button class="x" data-close aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="in" id="c-body"></div>
+  </section>
+
+  <section class="sheet hit" id="tour">
+    <header><div class="grp">Tour</div><h2>Everything in this room</h2><button class="x" data-close aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="in" id="t-list"></div>
+  </section>
+
+  <section class="sheet hit" id="credits">
+    <header><div class="grp">About</div><h2>Sources &amp; credits</h2><button class="x" data-close aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="in">
+      <p><b>Code text:</b> Egyptian Code for Fire Protection of Buildings, Part 1 (4th ed., 2007). Cards cite the clause (§) and page (p.). Where Part 1 refers to Part 3, the card says so.</p>
+      <h3>3D models (CC BY 4.0, via Sketchfab)</h3>
+      <ul id="cr-list"></ul>
+      <h3>Textures &amp; lighting</h3>
+      <p>Poly Haven (CC0): painted plaster wall, smooth concrete floor, hanging industrial lamp, “unfinished office” HDRI.</p>
+      <h3>Software</h3>
+      <p>three.js (MIT). Sounds are generated in the browser.</p>
+    </div>
+  </section>
+</div>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

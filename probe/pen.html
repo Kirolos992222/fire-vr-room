@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S Pen button test</title>
+<style>
+  body { margin: 0; font: 17px/1.5 system-ui, sans-serif; background: #f4f4f2; color: #1c1c1c; padding: 20px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  ol { padding-left: 20px; margin: 0 0 16px; color: #444; }
+  button { width: 100%; font: 600 18px system-ui; padding: 16px; border: 0; border-radius: 12px; background: #c8102e; color: #fff; }
+  #status { margin: 14px 0; padding: 12px 14px; border-radius: 10px; background: #fff; font-weight: 600; }
+  #log { background: #1d1f22; color: #9fffb0; font: 14px ui-monospace, monospace; border-radius: 10px; padding: 12px; min-height: 220px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <h1>S Pen button test</h1>
+  <ol>
+    <li>Tap <b>Start listening</b> below.</li>
+    <li>Take the S Pen out of the phone and step back.</li>
+    <li>Press the pen button <b>once</b>, wait 3 s, then press <b>twice</b> quickly, then <b>press and hold</b>.</li>
+    <li>Screenshot this page and send it to Claude.</li>
+  </ol>
+  <button id="go">Start listening</button>
+  <div id="status">Not listening yet</div>
+  <div id="log"></div>
+<script>
+{
+  const log = m => { const t = new Date().toLocaleTimeString(); document.getElementById('log').textContent = `${t}  ${m}\n` + document.getElementById('log').textContent; };
+  // Any keyboard-like event (S Pen Air Actions may send media or navigation keys)
+  for (const type of ['keydown', 'keyup']) addEventListener(type, e => log(`${type}: key="${e.key}" code="${e.code}"`), true);
+  addEventListener('pointerdown', e => { if (e.target.id !== 'go') log(`pointerdown: type=${e.pointerType} button=${e.button} buttons=${e.buttons}`); }, true);
+  addEventListener('contextmenu', e => { log('contextmenu (pen side button + tap?)'); e.preventDefault(); }, true);
+  document.addEventListener('visibilitychange', () => log('page visibility: ' + document.visibilityState));
+  addEventListener('popstate', () => log('back navigation (popstate)'));
+  history.pushState({ probe: 1 }, '');
+
+  document.getElementById('go').onclick = async () => {
+    // Media Session only reports remote buttons while the page is playing audio,
+    // so play a quiet looping tone.
+    const ctx = new AudioContext(); const o = ctx.createOscillator(); const g = ctx.createGain(); g.gain.value = 0.0008;
+    const dest = ctx.createMediaStreamDestination(); o.connect(g).connect(dest); o.start();
+    const a = new Audio(); a.srcObject = dest.stream; a.loop = true;
+    try { await a.play(); } catch (e) { log('audio play failed: ' + e.message); }
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: 'S Pen test', artist: 'Fire-Fighting Room' });
+      navigator.mediaSession.playbackState = 'playing';
+      for (const act of ['play', 'pause', 'stop', 'nexttrack', 'previoustrack', 'seekforward', 'seekbackward']) {
+        try { navigator.mediaSession.setActionHandler(act, () => { log('MEDIA BUTTON: ' + act); navigator.mediaSession.playbackState = act === 'pause' ? 'paused' : 'playing'; if (act === 'pause') a.play(); }); } catch (e) {}
+      }
+      log('media session ready');
+    } else log('no media session support');
+    document.getElementById('status').textContent = 'Listening… press the S Pen button now';
+  };
+}
+</script>
+</body>
+</html>
