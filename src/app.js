@@ -42,6 +42,21 @@ Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near:
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
 world.add(sun, sun.target);
 
+// Real-world light estimate (AR, "My room" mode). Must exist before the XR
+// session starts, because it hooks the renderer's sessionstart event.
+const xrLight = new XREstimatedLight(renderer);
+xrLight.addEventListener('estimationstart', () => { S.xrLight = xrLight; applyRoomLighting(); });
+xrLight.addEventListener('estimationend', () => { S.xrLight = null; applyRoomLighting(); });
+
+// Show errors on screen: on the phone, screenshots are the only debugger.
+function showError(msg) {
+  let box = document.getElementById('errbox');
+  if (!box) { box = document.createElement('div'); box.id = 'errbox'; box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#1d1f22;color:#ffb4b4;font:12px ui-monospace,monospace;padding:8px 10px;border-radius:8px;white-space:pre-wrap;max-height:30vh;overflow:auto'; (document.getElementById('ui').classList.contains('on') ? document.getElementById('ui') : document.body).appendChild(box); }
+  box.textContent = ('Error: ' + msg + '\n' + box.textContent).slice(0, 1500);
+}
+addEventListener('error', e => showError(e.message + (e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno})` : '')));
+addEventListener('unhandledrejection', e => showError(e.reason?.message || String(e.reason)));
+
 const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.28 }));
 shadowFloor.rotation.x = -Math.PI / 2; shadowFloor.position.set(0, 0.001, -2); shadowFloor.receiveShadow = true; shadowFloor.visible = false;
 world.add(shadowFloor);
@@ -73,6 +88,14 @@ manager.onLoad = () => {
     l.traverse(o => { if (o.isMesh) { o.castShadow = false; const m = o.material; if (m.emissiveMap) { m.emissive.set(0xfff1d6); m.emissiveIntensity = 3; } } });
     lamps.add(l);
   }
+  // Swap any transmission glass (e.g. the call point's cover) for plain transparency:
+  // transmission makes three.js render the whole scene twice per frame.
+  world.traverse(o => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = Math.min(m.opacity, 0.35); m.depthWrite = false; }
+    }
+  });
   buildMarkers();
   buildTourList();
   buildCredits();
@@ -178,13 +201,8 @@ async function startAR() {
   renderer.xr.setReferenceSpaceType('local-floor');
   await renderer.xr.setSession(session);
   setRoom('virtual');
-  // Light estimation (used in "My room" mode so objects match the real light)
-  const xl = new XREstimatedLight(renderer);
-  xl.addEventListener('estimationstart', () => { S.xrLight = xl; if (S.room === 'real') applyRoomLighting(); });
-  xl.addEventListener('estimationend', () => { S.xrLight = null; applyRoomLighting(); });
-  S.xrLightObj = xl;
   session.addEventListener('end', () => {
-    if (S.xrLightObj) { S.xrLightObj.removeFromParent(); S.xrLightObj = null; S.xrLight = null; }
+    S.xrLight = null; xrLight.removeFromParent();
     camera.position.set(0, EYE, 0); world.position.set(0, 0, 0); world.rotation.set(0, 0, 0);
     $('warn').classList.remove('on'); stop();
   });
@@ -205,7 +223,7 @@ function setRoom(r) {
 function applyRoomLighting() {
   const real = S.room === 'real' && S.mode === 'ar';
   const est = real && S.xrLight;
-  if (S.xrLightObj) { if (est) world.add(S.xrLightObj); else S.xrLightObj.removeFromParent(); }
+  if (est) world.add(xrLight); else xrLight.removeFromParent();
   scene.environment = est && S.xrLight.environment ? S.xrLight.environment : envMap;
   hemi.visible = !est; sun.visible = true;
   sun.intensity = real ? 1.4 : 2.6;
@@ -308,7 +326,7 @@ canvas.addEventListener('pointerup', e => {
 const controller = renderer.xr.getController(0); scene.add(controller);
 controller.addEventListener('select', () => {
   if (S.mode !== 'ar') return;
-  ray.setFromXRController(controller); const id = pickFromRay(); if (id) openCard(id); else closeSheets();
+  ray.setFromXRController(controller); ray.camera = renderer.xr.getCamera(); const id = pickFromRay(); if (id) openCard(id); else closeSheets();
 });
 
 // ---------------------------------------------------------------- look (screen mode)

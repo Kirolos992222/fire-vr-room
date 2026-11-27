@@ -16,6 +16,7 @@
 <body>
   <h1>S Pen button test</h1>
   <ol>
+    <li>Check the pen remote is on: <b>Settings → Advanced features → S Pen → Air actions</b> = On.</li>
     <li>Tap <b>Start listening</b> below.</li>
     <li>Take the S Pen out of the phone and step back.</li>
     <li>Press the pen button <b>once</b>, wait 3 s, then press <b>twice</b> quickly, then <b>press and hold</b>.</li>
@@ -36,12 +37,15 @@
   history.pushState({ probe: 1 }, '');
 
   document.getElementById('go').onclick = async () => {
-    // Media Session only reports remote buttons while the page is playing audio,
-    // so play a quiet looping tone.
-    const ctx = new AudioContext(); const o = ctx.createOscillator(); const g = ctx.createGain(); g.gain.value = 0.0008;
-    const dest = ctx.createMediaStreamDestination(); o.connect(g).connect(dest); o.start();
-    const a = new Audio(); a.srcObject = dest.stream; a.loop = true;
-    try { await a.play(); } catch (e) { log('audio play failed: ' + e.message); }
+    // Media Session only reports remote buttons while the page is playing real audio,
+    // so loop a 10-second, very quiet WAV file (Chrome ignores silent or stream sources).
+    const sr = 22050, secs = 10, n = sr * secs, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin(i * 2 * Math.PI * 220 / sr) * 60), true);
+    const a = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))); a.loop = true; a.volume = 0.15;
+    try { await a.play(); log('audio playing'); } catch (e) { log('audio play failed: ' + e.message); }
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: 'S Pen test', artist: 'Fire-Fighting Room' });
       navigator.mediaSession.playbackState = 'playing';

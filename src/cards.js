@@ -1,6 +1,6 @@
 // Info-card content for each piece of equipment.
 // Source: Egyptian Code for Fire Protection of Buildings, Part 1 (4th ed., 2007).
-// "§" = clause, "p." = page of the source PDF. Only Part 1 is used; where Part 1
+// "§" = clause, "p." = page number printed in the code (checked against the page images). Only Part 1 is used; where Part 1
 // hands a topic to Part 3 (not available here) the card says so rather than
 // inventing numbers. "General" lines are common practice, not code text.
 
@@ -57,8 +57,8 @@ export const CARDS = {
     what: 'The red box on the wall that anyone can press to raise the fire alarm.',
     how: 'If you see a fire, press the centre of the box firmly. The alarm sounds through the building and the control panel shows where it was pressed.',
     code: [
-      ['A fire alarm system has three parts: initiating devices (like this call point) → control panel → indicating devices (bells, sounders).', '§3-8-1-6 · §3-8-2-1 (a) · p.89–90'],
-      ['The alarm can start manually (call points), by automatic detection, or when a sprinkler system operates.', '§3-8-1-6 · §3-8-2-1 (a) · p.89–90'],
+      ['A fire alarm system has three parts: initiating devices (like this call point) → control panel → indicating devices (bells, sounders).', '§3-8-1-6 · p.89'],
+      ['The alarm can start manually (call points), by automatic detection, or when a sprinkler system operates.', '§3-8-2-1 (a) · p.90'],
       ['Every circuit is supervised: a fault in the wiring gives a trouble signal.', '§3-8-1-4 · p.89'],
     ],
   },
@@ -69,7 +69,7 @@ export const CARDS = {
     how: 'When the control panel receives an alarm from a call point, a detector or the sprinklers, it rings the bells. Tap “Play sound” to hear it.',
     code: [
       ['Single-stage alarm: everyone is alerted at once. Two-stage alarm: a coded pre-signal first reaches trained staff, then a continuous general alarm sounds everywhere.', '§3-8-2-1 (b) · p.90'],
-      ['Two-stage is used where a general alarm could cause panic, where occupants can’t be trained, or where a supervised evacuation is better.', '§3-8-2-2 · §3-8-2-3 · p.90'],
+      ['Two-stage is used where a general alarm could cause panic, where occupants can’t be trained, or where a supervised evacuation is better.', '§3-8-2-2 · p.90'],
       ['Control equipment sits in a Fire Control Centre that staff and the fire brigade can reach.', '§3-8-3-1 · p.90'],
     ],
     sound: 'bell',
@@ -82,7 +82,7 @@ export const CARDS = {
     code: [
       ['Detection and alarm systems are required wherever Parts 5 and 6 of the code, or the authority, ask for them.', '§3-8-1-1 · p.89'],
       ['Design, installation and testing follow Part 3 of the code.', '§3-8-1-2 · p.89'],
-      ['Automatic detection is one of the ways an alarm can start.', '§3-8-2-1 (a) · p.89–90'],
+      ['Automatic detection is one of the ways an alarm can start.', '§3-8-2-1 (a) · p.90'],
     ],
   },
   'heat-detector': {
@@ -123,10 +123,10 @@ export const CARDS = {
     what: 'A sign that shows people the way out of the building.',
     how: 'Signs above exits mark the door. Signs along the route add an arrow pointing the way. They must stay lit, even in a power cut.',
     code: [
-      ['Exit signs carry the word “مخرج EXIT” in Arabic and English, with letters at least 8 cm high. Symbols or one language only need the authority’s approval.', '§4-3-6-3 · p.126'],
-      ['Along routes to an exit, signs add an arrow showing the escape direction (both ways if escape is possible both ways).', '§4-3-6-4 · p.126'],
-      ['Signs are lit while the building is occupied, and on the emergency lighting where that is required.', '§4-3-6-5 · §4-3-6-6 · p.126'],
-      ['Best contrast: red or green on a matte white background. Signs must look the same throughout the building.', '§4-3-6-2 · §4-3-6-7 · p.126'],
+      ['Exit signs carry the word “مخرج EXIT” in Arabic and English, with letters at least 8 cm high. Symbols or one language only need the authority’s approval.', '§4-3-6-3 · p.127'],
+      ['Along routes to an exit, signs add an arrow showing the escape direction (both ways if escape is possible both ways).', '§4-3-6-4 · p.127'],
+      ['Signs are lit while the building is occupied, and on the emergency lighting where that is required.', '§4-3-6-5 · §4-3-6-6 · p.127'],
+      ['Best contrast: red or green on a matte white background. Signs must look the same throughout the building.', '§4-3-6-2 · §4-3-6-7 · p.127'],
     ],
     note: 'Spot the difference: this sign is English only, with white letters on green. Compare that with what the code asks for.',
   },
@@ -136,10 +136,10 @@ export const CARDS = {
     what: 'A light with its own backup power that switches on by itself when the normal lights fail, so people can still see the escape route.',
     how: 'Normally it stays charged and off. In a power cut it turns on automatically, with no one touching it.',
     code: [
-      ['Escape routes are lit to at least 25 lux at floor level whenever the building is occupied, laid out so that one failed lamp leaves no area dark.', '§4-3-7 · p.128'],
+      ['Escape routes are lit to at least 25 lux at floor level whenever the building is occupied, laid out so that one failed lamp leaves no area dark.', '§4-3-7-1 · §4-3-7-4 · p.128'],
       ['On power failure, emergency lighting comes on automatically (a generator may take up to 10 s) and keeps at least 10 lux at floor level.', '§4-3-8-2 · §4-3-8-3 · §4-3-8-4 · p.129'],
-      ['Duration: 2 h in high-rise buildings, 1½ h in institutional buildings, 1 h in all other cases.', '§4-3-8-1 · §4-3-8-2 · §3-10-9 · p.100'],
-      ['Fittings no higher than 1 m above the floor are preferred, because smoke hides high ones.', '§4-3-8-6 · §4-3-8-8 · §4-3-8-9 · p.129'],
+      ['Duration: 2 h in high-rise buildings, 1½ h in institutional buildings, 1 h in all other cases.', '§4-3-8-2 · p.129'],
+      ['Fittings no higher than 1 m above the floor are preferred, because smoke hides high ones.', '§4-3-8-6 · p.129'],
     ],
   },
   'exit-doors': {
@@ -148,11 +148,12 @@ export const CARDS = {
     what: 'Doors on the escape route, with push bars so they open with one push, even in a crowd and in the dark.',
     how: 'Push the bar and the door swings outwards, in the direction people are escaping. They close by themselves to keep smoke and fire out.',
     code: [
-      ['Exit doors are side-hinged swinging doors that open at least 90°, in the escape direction, by hand, with no key or tool.', '§4-4-1-1 · §4-4-1-2 · §4-4-1-6 · §4-4-1-9 · p.130'],
+      ['Exit doors are side-hinged swinging doors that open at least 90°, in the escape direction, by hand, with no key or tool.', '§4-4-1-1 · §4-4-1-2 · p.131'],
       ['Fire doors are self-closing and latching. Holding them open is only allowed on a device released by a detector, with the authority’s approval.', '§3-3-4-4 (b, c, h) · p.52'],
-      ['As a rule each floor needs at least 2 exits, placed far apart so everyone has an alternative.', '§4-2-2-1 · Table 4-C · p.117'],
+      ['As a rule each floor needs at least 2 exits.', '§4-2-2-1 · Table 4-C · p.118'],
+      ['Exits are placed far apart (at least half the longest diagonal of the floor, never less than 10 m) so everyone has an alternative way out.', '§4-2-2-3 · p.119'],
     ],
   },
 };
 
-export const SOURCE = 'Egyptian Code for Fire Protection of Buildings, Part 1 (4th ed., 2007). § = clause, p. = page.';
+export const SOURCE = 'Egyptian Code for Fire Protection of Buildings, Part 1 (4th ed., 2007). § = clause, p. = page number printed in the code.';

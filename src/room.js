@@ -252,7 +252,8 @@ export function placeEquipment(models, pipes) {
     const parts = [];
     sp.traverse(o => { if (o.isMesh) parts.push(o); });
     const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 1, roughness: 0.28 });
-    const bulbMat = new THREE.MeshPhysicalMaterial({ color: 0xff2a1a, roughness: 0.05, transmission: 0.6, thickness: 0.004, ior: 1.45, emissive: 0x400000 });
+    // Plain transparent glass (transmission would force an extra full-scene render pass on the phone)
+    const bulbMat = new THREE.MeshStandardMaterial({ color: 0xff2a1a, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.85, emissive: 0x500000 });
     const bulbGeo = new THREE.CapsuleGeometry(0.0028, 0.012, 4, 12);
     const n = pipes.drops.length;
     for (const part of parts) {
