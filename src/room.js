@@ -10,6 +10,7 @@ const BRANCH_X = [-0.85, 0.85]; // branch lines run along Z
 const MAIN_Z = -1.22;         // cross main runs along X
 const RISER = { x: ROOM.x0 + 0.16, z: MAIN_Z };
 const SPRINKLER_Z = [-0.45, 0.95];
+export const PIPE_LAYOUT = { get mainY() { return MAIN_Y; }, get branchX() { return BRANCH_X; }, get sprinklerZ() { return SPRINKLER_Z; } };
 
 // Where each piece of equipment goes. wall: which wall it is fixed to.
 // For wall items, pos is [along-wall, height]; floor items take [x, z].

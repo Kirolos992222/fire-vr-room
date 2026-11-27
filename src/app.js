@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { ROOM, PLACES, buildShell, buildPipes, placeEquipment } from './room.js';
+import { ROOM, PLACES, PIPE_LAYOUT, buildShell, buildPipes, placeEquipment } from './room.js';
 import { createFire } from './fire.js';
 import { CARDS, SOURCE } from './cards.js';
 import { initAudio, playBell, playWater, tick, setMuted, isMuted } from './audio.js';
@@ -55,7 +55,7 @@ addEventListener('unhandledrejection', e => showError(e.reason?.message || Strin
 const MODELS = ['sprinkler', 'hose-cabinet', 'ext-powder', 'ext-co2', 'smoke-detector', 'heat-detector', 'call-point',
   'alarm-bell', 'exit-sign', 'exit-doors', 'gate-valve', 'brigade-inlet', 'ceiling-lamp'];
 const manager = new THREE.LoadingManager();
-manager.onProgress = (_, done, total) => { $('load').firstElementChild.style.width = (100 * done / total) + '%'; };
+manager.onProgress = (_, done, total) => { const pct = Math.round(100 * done / total); $('btn-head').style.setProperty('--w', pct + '%'); $('go-txt').textContent = `Loading… ${pct}%`; };
 const gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
 const models = {}, items = [];
 let shell, pipes, lamps, markers = [], labels = [], envMap = null, fire = null;
@@ -90,11 +90,10 @@ manager.onLoad = () => {
   });
   buildMarkers();
   buildLabels();
+  buildDimensions();
   buildTourList();
   buildCredits();
-  $('loadtxt').textContent = 'Ready.';
-  $('btn-screen').disabled = false; $('btn-head').disabled = false;
-  checkAR();
+  $('btn-head').disabled = false; $('btn-head').classList.remove('loading'); $('go-txt').textContent = 'Enter the room';
   renderer.compile(scene, camera);
 };
 
@@ -145,6 +144,66 @@ function buildLabels() {
     s.visible = false; world.add(s); labels.push(s);
   }
 }
+// ---------------------------------------------------------------- best-practice dimensions
+// Part 1 of the Egyptian code has no sprinkler spacing rule (that is in Part 3), so these
+// values come from NFPA 13 for a light-hazard room and are labelled as such. The room is
+// not drawn to that scale: the values are written on the dimension lines.
+const DIM_BLUE = 0x1f6feb;
+function dimTexture(main, sub) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  const F1 = 'bold 46px Barlow, system-ui, sans-serif', F2 = '600 36px Barlow, system-ui, sans-serif';
+  x.font = F1; const w1 = x.measureText(main).width; x.font = F2; const w2 = x.measureText(sub).width;
+  const w = Math.ceil(Math.max(w1, w2)) + 56, h = 124;
+  c.width = w; c.height = h;
+  x.fillStyle = 'rgba(255,255,255,.95)'; x.beginPath(); x.roundRect(2, 2, w - 4, h - 4, 14); x.fill();
+  x.fillStyle = '#1f6feb'; x.beginPath(); x.roundRect(2, 2, 12, h - 4, [14, 0, 0, 14]); x.fill();
+  x.textBaseline = 'middle'; x.fillStyle = '#0b2e66'; x.font = F1; x.fillText(main, 30, 42);
+  x.fillStyle = '#33465e'; x.font = F2; x.fillText(sub, 30, 90);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return { t, aspect: w / h };
+}
+function dimLabel(main, sub, pos, anchor = [0.5, 0]) {
+  const { t, aspect } = dimTexture(main, sub);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true }));
+  const H = 0.1; s.scale.set(H * aspect, H, 1); s.center.set(anchor[0], anchor[1]);
+  s.position.copy(pos); s.renderOrder = 21; world.add(s); labels.push(s); return s;
+}
+function buildDimensions() {
+  const mat = new THREE.MeshBasicMaterial({ color: DIM_BLUE });
+  const g = new THREE.Group(); g.name = 'dimensions'; world.add(g);
+  const rod = (a, b, r = 0.006) => {
+    const d = new THREE.Vector3().subVectors(b, a), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 10), mat);
+    m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(m); return m;
+  };
+  const arrow = (tip, dir) => {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.07, 14), mat);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    m.position.copy(tip).addScaledVector(dir.clone().normalize(), -0.035); g.add(m);
+  };
+  // 1) distance between the two branch pipes
+  const [xa, xb] = PIPE_LAYOUT.branchX, y = PIPE_LAYOUT.mainY - 0.2, z = 0.2;
+  const A = new THREE.Vector3(xa, y, z), B = new THREE.Vector3(xb, y, z);
+  rod(A, B);
+  rod(new THREE.Vector3(xa, PIPE_LAYOUT.mainY - 0.03, z), new THREE.Vector3(xa, y - 0.06, z), 0.004);   // extension lines up to the pipes
+  rod(new THREE.Vector3(xb, PIPE_LAYOUT.mainY - 0.03, z), new THREE.Vector3(xb, y - 0.06, z), 0.004);
+  arrow(A, new THREE.Vector3(-1, 0, 0)); arrow(B, new THREE.Vector3(1, 0, 0));
+  dimLabel('Max. 4.6 m between pipes', 'NFPA 13 · light hazard · not to scale', new THREE.Vector3(0, y - 0.04, z), [0.5, 1]);
+
+  // 2) area one sprinkler protects, drawn under the sprinkler above the bin
+  const head = fire ? new THREE.Vector3(...[fire.binPos.x, 0, fire.binPos.z]) : new THREE.Vector3(0.85, 0, -0.45);
+  const sx = PIPE_LAYOUT.branchX.reduce((p, q) => (Math.abs(q - head.x) < Math.abs(p - head.x) ? q : p));
+  const sz = PIPE_LAYOUT.sprinklerZ.reduce((p, q) => (Math.abs(q - head.z) < Math.abs(p - head.z) ? q : p));
+  const C = new THREE.Vector3(sx, 0.012, sz), R = 0.62;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(R - 0.014, R, 96), mat); ring.rotation.x = -Math.PI / 2; ring.position.copy(C); g.add(ring);
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(R, 96), new THREE.MeshBasicMaterial({ color: DIM_BLUE, transparent: true, opacity: 0.1, depthWrite: false }));
+  fill.rotation.x = -Math.PI / 2; fill.position.copy(C).setY(0.011); g.add(fill);
+  // radius line pointing back toward the viewer's corner, and a dashed drop from the sprinkler
+  const toward = new THREE.Vector3(-1, 0, 1).normalize(), edge = C.clone().addScaledVector(toward, R - 0.01);
+  rod(C.clone().setY(0.016), edge.clone().setY(0.016), 0.005); arrow(edge.clone().setY(0.016), toward);
+  for (let yy = PIPE_LAYOUT.mainY - 0.24; yy > 0.12; yy -= 0.16) rod(new THREE.Vector3(sx, yy, sz), new THREE.Vector3(sx, yy - 0.08, sz), 0.003);
+  dimLabel('Each sprinkler covers up to 20.9 m²', 'max. 4.6 × 4.6 m · NFPA 13 · light hazard', C.clone().addScaledVector(toward, R * 0.55).setY(0.06), [0.5, 0]);
+}
+
 function itemNormal(it) {
   // Direction an item faces into the room (wall items), or null.
   const holder = it.object; const n = new THREE.Vector3(0, 0, 1).applyQuaternion(holder.quaternion);
@@ -207,19 +266,13 @@ addEventListener('resize', checkRotate);
 screen.orientation?.addEventListener?.('change', checkRotate);
 
 // ---------------------------------------------------------------- settings (chosen before entering)
-const OPT_IDS = ['o-sound', 'o-labels', 'o-fire'];
-try { const saved = JSON.parse(localStorage.getItem('opts') || '{}'); for (const id of OPT_IDS) if (id in saved) { const el = $(id); if (el.type === 'checkbox') el.checked = saved[id]; else el.value = saved[id]; } } catch {}
-function readOpts() {
-  const o = { sound: $('o-sound').checked, labels: $('o-labels').checked, fire: $('o-fire').value };
-  try { localStorage.setItem('opts', JSON.stringify({ 'o-sound': o.sound, 'o-labels': o.labels, 'o-fire': o.fire })); } catch {}
-  return o;
-}
+// Fixed settings (no settings on the welcome page): sound on, names on, fire starts with the S Pen.
+const readOpts = () => ({ sound: true, labels: true, fire: 'pen' });
 
 // Headset view: a fixed spot in the corner, looking toward the bin, turned only by the
 // phone's motion sensor (no camera tracking, so nothing drifts or disappears).
 const HEAD_POS = new THREE.Vector3(-1.12, 0, 1.18);
 $('btn-head').onclick = () => { const o = readOpts(); initAudio(); setMuted(!o.sound); armPen(); lockLandscape(true); startHeadset(o); };
-$('btn-screen').onclick = () => { const o = readOpts(); initAudio(); setMuted(!o.sound); armPen(); if (matchMedia('(pointer: coarse)').matches) lockLandscape(true); startScreen(); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.headset && S.mode !== 'none') stop(); });
 let autoFireTimer = 0;
 function startHeadset(o) {
@@ -238,7 +291,6 @@ function startHeadset(o) {
   clearTimeout(autoFireTimer);
   if (o.fire !== 'pen') autoFireTimer = setTimeout(() => fireTrigger('auto'), +o.fire * 1000);
 }
-$('btn-ar').onclick = () => { const o = readOpts(); initAudio(); setMuted(!o.sound); armPen(); startAR(); };
 $('exit').onclick = () => { if (S.mode === 'ar') renderer.xr.getSession()?.end(); else stop(); };
 
 function enterUI() {
@@ -257,7 +309,7 @@ function stop() {
 function startScreen() {
   S.mode = 'screen'; S.headset = false; enterUI(); setRoom('virtual');
   for (const m of markers) m.visible = true;
-  for (const l of labels) l.visible = $('o-labels').checked;
+  for (const l of labels) l.visible = true;
   scene.background = BG;
   rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); S.yaw = 0; S.pitch = 0; applyLook();
   // On phones, look by moving the device.
@@ -572,7 +624,7 @@ addEventListener('resize', () => {
 const q = new URLSearchParams(location.search);
 if (q.get('auto')) {
   const wait = () => { if (!items.length || !fire) return setTimeout(wait, 200);
-    if (q.get('head')) startHeadset({ sound: false, labels: q.get('head') !== 'nolabels', fire: 'pen' }); else startScreen();
+    if (q.get('head')) { startHeadset({ sound: false, labels: q.get('head') !== 'nolabels', fire: 'pen' }); if (q.get('pitch')) { S.gyro = false; S.pitch = +q.get('pitch'); applyLook(); } } else startScreen();
     if (q.get('view')) { const [x, z, yw, pt] = q.get('view').split(',').map(Number); rig.position.set(x, 0, z); S.yaw = yw || 0; S.pitch = pt || 0; disableGyro(); applyLook(); }
     if (q.get('card')) openCard(q.get('card'));
     if (q.get('hidehint')) $('hint').style.display = 'none';

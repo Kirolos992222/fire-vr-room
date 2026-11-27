@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#b3121c">
-<title>Fire-Fighting Room</title>
+<title>Fire Fighting Room</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
@@ -82,6 +82,19 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
   .btn{min-height:46px;font-size:17px}
   #arnote{margin-top:6px}
 }
+
+/* ---------- welcome: just the name and one button ---------- */
+#start{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px;
+  background:linear-gradient(180deg,rgba(20,10,10,.15),rgba(20,10,10,.55)),url(hero.jpg) center/cover}
+.welcome{display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center}
+#start .welcome h1{margin:0;font:700 clamp(44px,9vw,76px)/1 "Barlow Condensed",sans-serif;color:#fff;letter-spacing:.01em;text-shadow:0 4px 24px rgba(0,0,0,.45)}
+#start .welcome .sub{margin:-8px 0 6px;font:600 clamp(18px,3vw,24px)/1.2 Barlow,sans-serif;color:#fff;letter-spacing:.14em;text-transform:uppercase;text-shadow:0 2px 12px rgba(0,0,0,.5)}
+#start .welcome h1::after{content:"";display:block;height:10px;width:62%;margin:14px auto 0;border-radius:2px;background:repeating-linear-gradient(-45deg,#b3121c 0 12px,#fff 12px 24px)}
+.go{position:relative;overflow:hidden;border:0;border-radius:16px;min-width:260px;min-height:64px;padding:0 34px;font:600 22px Barlow,sans-serif;color:#fff;background:#b3121c;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.go.loading{background:#7a3a3e}
+.go i{position:absolute;inset:0 auto 0 0;width:0;background:#b3121c;display:none}
+.go.loading i{display:block;width:var(--w,0%)}
+.go span{position:relative}
 
 /* ---------- in-experience UI (also the WebXR DOM overlay root) ---------- */
 #ui{position:fixed;inset:0;z-index:10;pointer-events:none;display:none}
@@ -164,35 +177,10 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
 <canvas id="c"></canvas>
 
 <section id="start">
-  <div class="card">
-    <div class="band">
-      <h1>Fire-Fighting Room</h1>
-      <p>Stand in a room fitted with real fire-safety equipment, start a fire, and watch the sprinkler put it out.</p>
-    </div>
-    <div class="body">
-      <div id="load"><i></i></div>
-      <div id="loadtxt">Loading the room…</div>
-      <ul>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2" fill="#b3121c"/></svg><span><b>Look around</b> by turning your head. You stay in one spot in the corner.</span></li>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg><span><b>Just the objects</b>, each with its name next to it (you can switch names off below).</span></li>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="#ff7a2a" stroke="#b3121c" stroke-width="1.6"><path d="M12 22c4 0 7-2.8 7-6.8 0-3.2-2-5.6-3.6-7.4-.3 1.9-1.2 3.1-2.4 3.6.3-3.4-1-6.6-4-8.4.3 3.6-1.8 5.6-3.4 7.6C4.6 12.2 5 13.6 5 15.2 5 19.2 8 22 12 22z"/></svg><span><b>Fire!</b> Press the S Pen button to start a fire. Press again when it is over to reset.</span></li>
-      </ul>
-      <div class="opts">
-        <label class="opt"><span>Sound</span><input type="checkbox" id="o-sound" checked><i></i></label>
-        <label class="opt"><span>Show the name next to each item</span><input type="checkbox" id="o-labels" checked><i></i></label>
-        <label class="opt sel"><span>Fire starts</span><select id="o-fire">
-          <option value="pen">with the S Pen button</option>
-          <option value="20">by itself after 20 s</option>
-          <option value="45">by itself after 45 s</option>
-          <option value="90">by itself after 90 s</option>
-        </select></label>
-      </div>
-      <button class="btn primary" id="btn-head" disabled>Enter the room</button>
-      <button class="btn ghost" id="btn-screen" disabled>Explore with touch</button>
-      <button class="btn ghost small" id="btn-ar" disabled>Walk in AR (experimental)</button>
-      <div class="safety">To leave the room, press the phone’s Back button.</div>
-      <div id="arnote"></div>
-    </div>
+  <div class="welcome">
+    <h1>Fire Fighting Room</h1>
+    <p class="sub">Immersive experience</p>
+    <button class="go loading" id="btn-head" disabled><i></i><span id="go-txt">Loading… 0%</span></button>
   </div>
 </section>
 
