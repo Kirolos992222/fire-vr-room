@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { XREstimatedLight } from 'three/addons/webxr/XREstimatedLight.js';
-import { ROOM, buildShell, buildPipes, placeEquipment } from './room.js';
+import { ROOM, PLACES, buildShell, buildPipes, placeEquipment } from './room.js';
+import { createFire } from './fire.js';
 import { CARDS, SOURCE } from './cards.js';
 import { initAudio, playBell, playWater, tick, setMuted, isMuted } from './audio.js';
 
 const $ = id => document.getElementById(id);
-const EYE = 1.6, SAFE_RADIUS = 1.5, SPEED = 1.4;
+const EYE = 1.6, SPEED = 0.9;
 const TOUR_ORDER = ['exit-doors', 'exit-sign', 'emergency-light', 'hose-cabinet', 'gate-valve', 'call-point', 'alarm-bell',
   'smoke-detector', 'heat-detector', 'sprinkler', 'ext-powder', 'ext-co2', 'brigade-inlet'];
 
@@ -36,17 +36,11 @@ const world = new THREE.Group(); scene.add(world);   // moved by joystick/tour i
 // lights: daylight through the south windows + soft fill; HDRI gives reflections
 const hemi = new THREE.HemisphereLight(0xffffff, 0xb8b8b4, 1.25); world.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff6ea, 2.6);
-sun.position.set(-3.5, 6.5, 9); sun.target.position.set(0.5, 0, -2.5);
+sun.position.set(-1.6, 5.5, 6.5); sun.target.position.set(0.2, 0, -0.6);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 25 });
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 25 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
 world.add(sun, sun.target);
-
-// Real-world light estimate (AR, "My room" mode). Must exist before the XR
-// session starts, because it hooks the renderer's sessionstart event.
-const xrLight = new XREstimatedLight(renderer);
-xrLight.addEventListener('estimationstart', () => { S.xrLight = xrLight; applyRoomLighting(); });
-xrLight.addEventListener('estimationend', () => { S.xrLight = null; applyRoomLighting(); });
 
 // Show errors on screen: on the phone, screenshots are the only debugger.
 function showError(msg) {
@@ -57,10 +51,6 @@ function showError(msg) {
 addEventListener('error', e => showError(e.message + (e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno})` : '')));
 addEventListener('unhandledrejection', e => showError(e.reason?.message || String(e.reason)));
 
-const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.28 }));
-shadowFloor.rotation.x = -Math.PI / 2; shadowFloor.position.set(0, 0.001, -2); shadowFloor.receiveShadow = true; shadowFloor.visible = false;
-world.add(shadowFloor);
-
 // ---------------------------------------------------------------- loading
 const MODELS = ['sprinkler', 'hose-cabinet', 'ext-powder', 'ext-co2', 'smoke-detector', 'heat-detector', 'call-point',
   'alarm-bell', 'exit-sign', 'exit-doors', 'gate-valve', 'brigade-inlet', 'ceiling-lamp'];
@@ -68,7 +58,7 @@ const manager = new THREE.LoadingManager();
 manager.onProgress = (_, done, total) => { $('load').firstElementChild.style.width = (100 * done / total) + '%'; };
 const gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
 const models = {}, items = [];
-let shell, pipes, lamps, markers = [], envMap = null;
+let shell, pipes, lamps, markers = [], envMap = null, fire = null;
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 new HDRLoader(manager).load('env/unfinished_office_1k.hdr', t => {
@@ -82,9 +72,11 @@ manager.onLoad = () => {
   shell = buildShell(); world.add(shell);
   pipes = buildPipes(); world.add(pipes.group);
   const eq = placeEquipment(models, pipes); world.add(eq.root); items.push(...eq.items);
+  const [dx, dz] = PLACES['smoke-detector'].ceiling[0];
+  fire = createFire({ parent: world, fx: eq.fx, roomH: ROOM.h, detectorPos: new THREE.Vector3(dx, 0, dz), onStep: toast, playBell, playWater });
   lamps = new THREE.Group(); world.add(lamps);
-  for (const x of [-1.5, 1.5]) for (const z of [-5, -2, 1]) {
-    const l = models['ceiling-lamp'].clone(); l.position.set(x, ROOM.h, z);
+  for (const z of [-0.7, 0.95]) {
+    const l = models['ceiling-lamp'].clone(); l.position.set(0, ROOM.h, z); l.scale.setScalar(0.75);
     l.traverse(o => { if (o.isMesh) { o.castShadow = false; const m = o.material; if (m.emissiveMap) { m.emissive.set(0xfff1d6); m.emissiveIntensity = 3; } } });
     lamps.add(l);
   }
@@ -144,9 +136,9 @@ function viewPoint(it) {
   if (['smoke-detector', 'heat-detector', 'sprinkler'].includes(it.id)) dir = new THREE.Vector3(0, 0, 1);
   else if (['ext-powder', 'ext-co2'].includes(it.id)) dir = new THREE.Vector3(-1, 0, 0);
   else dir = itemNormal(it);
-  const dist = ['exit-doors'].includes(it.id) ? 3.0 : ['smoke-detector', 'heat-detector', 'sprinkler'].includes(it.id) ? 1.6 : 1.5;
+  const dist = ['exit-doors'].includes(it.id) ? 1.6 : ['smoke-detector', 'heat-detector', 'sprinkler'].includes(it.id) ? 0.9 : 1.0;
   const p = new THREE.Vector3(a.x, 0, a.z).addScaledVector(dir.setY(0).normalize(), dist);
-  p.x = THREE.MathUtils.clamp(p.x, ROOM.x0 + 0.5, ROOM.x1 - 0.5); p.z = THREE.MathUtils.clamp(p.z, ROOM.z0 + 0.5, ROOM.z1 - 0.5);
+  p.x = THREE.MathUtils.clamp(p.x, ROOM.x0 + 0.45, ROOM.x1 - 0.45); p.z = THREE.MathUtils.clamp(p.z, ROOM.z0 + 0.45, ROOM.z1 - 0.45);
   return p;
 }
 
@@ -160,7 +152,7 @@ async function checkAR() {
 
 // ---------------------------------------------------------------- state
 const S = { mode: 'none', room: 'virtual', joy: new THREE.Vector2(), keys: {}, yaw: 0, pitch: 0, gyro: false,
-  tween: null, openId: null, xrLight: null, lastWarn: 0 };
+  tween: null, openId: null };
 
 // ---------------------------------------------------------------- start / exit
 // Landscape: lock the screen sideways where the browser allows it (Android Chrome
@@ -184,14 +176,14 @@ $('rotate').addEventListener('beforexrselect', e => e.preventDefault());
 addEventListener('resize', checkRotate);
 screen.orientation?.addEventListener?.('change', checkRotate);
 
-$('btn-screen').onclick = () => { initAudio(); if (matchMedia('(pointer: coarse)').matches) lockLandscape(true); startScreen(); };
-$('btn-ar').onclick = () => { initAudio(); startAR(); };
+$('btn-screen').onclick = () => { initAudio(); armPen(); if (matchMedia('(pointer: coarse)').matches) lockLandscape(true); startScreen(); };
+$('btn-ar').onclick = () => { initAudio(); armPen(); startAR(); };
 $('exit').onclick = () => { if (S.mode === 'ar') renderer.xr.getSession()?.end(); else stop(); };
 
 function enterUI() {
   $('start').style.display = 'none'; $('ui').classList.add('on'); checkRotate();
   const eb = document.getElementById('errbox'); if (eb) $('ui').appendChild(eb);
-  setTimeout(() => { $('hint').style.opacity = 0; }, 6000);
+  toast('Tap a glowing marker to learn about it. Press the S Pen button or 🔥 to start a fire.', 7000);
 }
 function stop() {
   S.mode = 'none'; $('ui').classList.remove('on'); $('start').style.display = '';
@@ -202,7 +194,6 @@ function startScreen() {
   S.mode = 'screen'; enterUI(); setRoom('virtual');
   scene.background = BG;
   rig.position.set(0, 0, 0); S.yaw = 0; S.pitch = 0; applyLook();
-  $('m-real').disabled = true; $('m-real').title = 'Available in AR';
   // On phones, look by moving the device.
   if (matchMedia('(pointer: coarse)').matches) enableGyro();
 }
@@ -212,11 +203,11 @@ async function startAR() {
   try {
     session = await navigator.xr.requestSession('immersive-ar', {
       requiredFeatures: ['local-floor'],
-      optionalFeatures: ['dom-overlay', 'light-estimation'],
+      optionalFeatures: ['dom-overlay'],
       domOverlay: { root: $('ui') },
     });
   } catch (e) { $('arnote').textContent = 'Could not start AR: ' + e.message; return; }
-  S.mode = 'ar'; enterUI(); $('m-real').disabled = false;
+  S.mode = 'ar'; enterUI();
   rig.position.set(0, 0, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
   world.position.set(0, 0, 0); world.rotation.set(0, 0, 0);
   scene.background = null;
@@ -225,31 +216,54 @@ async function startAR() {
   setRoom('virtual');
   lockLandscape(false);  // the AR overlay is already fullscreen
   session.addEventListener('end', () => {
-    S.xrLight = null; xrLight.removeFromParent();
     camera.position.set(0, EYE, 0); world.position.set(0, 0, 0); world.rotation.set(0, 0, 0);
-    $('warn').classList.remove('on'); stop();
+    stop();
   });
 }
 
-// ---------------------------------------------------------------- room switch
-$('m-virtual').onclick = () => { tick(); setRoom('virtual'); };
-$('m-real').onclick = () => { tick(); setRoom('real'); };
-function setRoom(r) {
-  S.room = r;
-  $('m-virtual').classList.toggle('on', r === 'virtual'); $('m-real').classList.toggle('on', r === 'real');
-  if (shell) shell.visible = r === 'virtual';
-  if (lamps) lamps.visible = r === 'virtual';
-  shadowFloor.visible = r === 'real';
-  world.traverse(o => { if (o.userData.backplate) o.visible = r === 'real'; });
-  applyRoomLighting();
+// ---------------------------------------------------------------- room
+// Always the full virtual room (walls, floor, ceiling, lamps).
+function setRoom() {
+  if (shell) shell.visible = true;
+  if (lamps) lamps.visible = true;
 }
-function applyRoomLighting() {
-  const real = S.room === 'real' && S.mode === 'ar';
-  const est = real && S.xrLight;
-  if (est) world.add(xrLight); else xrLight.removeFromParent();
-  scene.environment = est && S.xrLight.environment ? S.xrLight.environment : envMap;
-  hemi.visible = !est; sun.visible = true;
-  sun.intensity = real ? 1.4 : 2.6;
+
+// ---------------------------------------------------------------- captions
+let toastTimer = 0;
+function toast(text, ms = 5500) {
+  const h = $('hint'); h.textContent = text; h.style.opacity = 1;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { h.style.opacity = 0; }, ms);
+}
+
+// ---------------------------------------------------------------- fire scenario + S Pen button
+let lastTrigger = 0;
+function fireTrigger(source) {
+  if (S.mode === 'none' || !fire) return;
+  const now = performance.now(); if (now - lastTrigger < 900) return; lastTrigger = now;
+  closeSheets();
+  if (!fire.trigger()) toast('The fire scenario is running. Watch the sprinkler!', 3000);
+  else if (source === 'pen') console.log('S Pen trigger');
+}
+$('b-fire').onclick = () => fireTrigger('button');
+// The S Pen's remote button can reach the page as a media key or a media-session action.
+const PEN_KEYS = new Set(['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaTrackNext', 'MediaTrackPrevious', 'PageDown', 'PageUp', 'MediaStop']);
+addEventListener('keydown', e => { if (PEN_KEYS.has(e.key) || PEN_KEYS.has(e.code)) { e.preventDefault(); fireTrigger('pen'); } }, true);
+let penAudio = null;
+function armPen() {
+  // Media-session actions only arrive while the page plays real audio: loop a very quiet tone.
+  if (penAudio || !('mediaSession' in navigator)) return;
+  const sr = 22050, n = sr * 10, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin(i * 2 * Math.PI * 180 / sr) * 25), true);
+  penAudio = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))); penAudio.loop = true; penAudio.volume = 0.05;
+  penAudio.play().catch(() => {});
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Fire-Fighting Room', artist: 'S Pen: press to start a fire' });
+  for (const act of ['play', 'pause', 'nexttrack', 'previoustrack', 'stop']) {
+    try { navigator.mediaSession.setActionHandler(act, () => { navigator.mediaSession.playbackState = 'playing'; penAudio.play().catch(() => {}); fireTrigger('pen'); }); } catch {}
+  }
+  navigator.mediaSession.playbackState = 'playing';
 }
 
 // ---------------------------------------------------------------- toolbar
@@ -441,13 +455,7 @@ renderer.setAnimationLoop(() => {
     } else world.position.sub(move);
   }
   if (S.mode === 'screen' && S.gyro) gyroLook();
-
-  // safe-zone warning (real steps only; joystick moves the world, not you)
-  if (S.mode === 'ar') {
-    const xc = renderer.xr.getCamera(); xc.getWorldPosition(tmpV);
-    const far = Math.hypot(tmpV.x, tmpV.z) > SAFE_RADIUS;
-    $('warn').classList.toggle('on', far);
-  }
+  if (fire && !S.freezeFire) fire.update(dt, t);
 
   // markers pulse
   const s = 0.17 * (1 + 0.1 * Math.sin(t * 3.2));
@@ -469,6 +477,7 @@ if (q.get('auto')) {
     if (q.get('card')) openCard(q.get('card'));
     if (q.get('hidehint')) $('hint').style.display = 'none';
     if (q.get('noui')) $('ui').style.visibility = 'hidden';
+    if (q.get('fire')) { fire.start(); const until = +q.get('fire'); const step = () => { if (fire.state.t < until) { fire.update(1 / 30, fire.state.t); setTimeout(step, 0); } }; S.freezeFire = true; step(); }
   };
   wait();
 }

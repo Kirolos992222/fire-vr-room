@@ -4,27 +4,27 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const ROOM = { x0: -5, x1: 5, z0: -6.5, z1: 2.5, h: 3.4 };
-const MAIN_Y = 3.12;          // centre line of the sprinkler pipes
-const BRANCH_X = [-3, 0, 3];  // branch lines run along Z
-const MAIN_Z = -3.4;          // cross main runs along X
+export const ROOM = { x0: -1.6, x1: 1.6, z0: -1.6, z1: 1.6, h: 3.0 };  // 3.2 m x 3.2 m, centred on where you start
+const MAIN_Y = ROOM.h - 0.26;  // centre line of the sprinkler pipes
+const BRANCH_X = [-0.85, 0.85]; // branch lines run along Z
+const MAIN_Z = -1.22;         // cross main runs along X
 const RISER = { x: ROOM.x0 + 0.16, z: MAIN_Z };
-const SPRINKLER_Z = [-5.5, -2.4, 0.6];
+const SPRINKLER_Z = [-0.45, 0.95];
 
 // Where each piece of equipment goes. wall: which wall it is fixed to.
 // For wall items, pos is [along-wall, height]; floor items take [x, z].
 export const PLACES = {
   'exit-doors':     { wall: 'N', at: [0, 0] },
   'exit-sign':      { wall: 'N', at: [0, 2.32] },
-  'emergency-light':{ wall: 'N', at: [1.75, 2.42] },
-  'hose-cabinet':   { wall: 'W', at: [-1.9, 1.12] },
-  'call-point':     { wall: 'W', at: [-0.55, 1.4] },
-  'alarm-bell':     { wall: 'W', at: [-0.55, 2.45] },
-  'brigade-inlet':  { wall: 'E', at: [-4.9, 0.8] },
-  'ext-powder':     { floor: [ROOM.x1 - 0.24, -2.15], face: 'E' },
-  'ext-co2':        { floor: [ROOM.x1 - 0.26, -1.55], face: 'E' },
-  'smoke-detector': { ceiling: [[-1.5, -4.6], [1.6, -0.9]] },
-  'heat-detector':  { ceiling: [[1.6, -4.6]] },
+  'emergency-light':{ wall: 'N', at: [1.3, 2.4] },
+  'hose-cabinet':   { wall: 'W', at: [-0.2, 1.12] },
+  'call-point':     { wall: 'W', at: [0.85, 1.4] },
+  'alarm-bell':     { wall: 'W', at: [0.85, 2.35] },
+  'brigade-inlet':  { wall: 'E', at: [-0.95, 0.8] },
+  'ext-powder':     { floor: [ROOM.x1 - 0.24, 0.25], face: 'E' },
+  'ext-co2':        { floor: [ROOM.x1 - 0.26, 0.85], face: 'E' },
+  'smoke-detector': { ceiling: [[0.4, 0.15]] },
+  'heat-detector':  { ceiling: [[-0.4, 0.15]] },
 };
 
 const loaderTex = new THREE.TextureLoader();
@@ -77,10 +77,10 @@ export function buildShell() {
   mk(D, ROOM.x1, cz, -Math.PI / 2);   // east
   // south wall with a band of windows (daylight source, like the inspiration photo)
   const south = new THREE.Group(); g.add(south);
-  const winY0 = 1.0, winY1 = 2.7;
+  const winY0 = 1.0, winY1 = 2.5;
   const solid = (x0, x1, y0, y1) => { const w = x1 - x0, h = y1 - y0; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pbr('painted_plaster_wall', [w / T, h / T], { color: 0xf4f4f2 })); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, ROOM.z1); m.rotation.y = Math.PI; m.receiveShadow = true; south.add(m); };
   solid(ROOM.x0, ROOM.x1, 0, winY0); solid(ROOM.x0, ROOM.x1, winY1, H);
-  const panes = [[-4.2, -1.6], [-1.2, 1.2], [1.6, 4.2]];
+  const panes = [[-1.25, -0.15], [0.15, 1.25]];
   let last = ROOM.x0;
   const glass = new THREE.MeshBasicMaterial({ color: 0xf2f6fa });
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x8e9296, metalness: 0.6, roughness: 0.4 });
@@ -135,16 +135,16 @@ export function buildPipes() {
   // cross main along X
   const mainEnd = BRANCH_X[BRANCH_X.length - 1];
   pipe(v(RISER.x, MAIN_Y, MAIN_Z), v(mainEnd, MAIN_Y, MAIN_Z), R_MAIN);
-  for (let x = RISER.x + 1.2; x < mainEnd; x += 2) ring(v(x, MAIN_Y, MAIN_Z), X, R_MAIN + 0.012, 0.05);
+  for (let x = RISER.x + 0.45; x < mainEnd - 0.2; x += 1.1) if (!BRANCH_X.some(b => Math.abs(b - x) < 0.2)) ring(v(x, MAIN_Y, MAIN_Z), X, R_MAIN + 0.012, 0.05);
   red.push(new THREE.CylinderGeometry(R_MAIN * 1.1, R_MAIN * 1.1, 0.04, 20).rotateZ(Math.PI / 2).translate(mainEnd + 0.02, MAIN_Y, MAIN_Z));
   // branch lines along Z, with tees, couplings, end caps and drops
   const drops = [];
   for (const bx of BRANCH_X) {
-    const z0 = ROOM.z0 + 0.5, z1 = ROOM.z1 - 1.3;
+    const z0 = ROOM.z0 + 0.3, z1 = ROOM.z1 - 0.3;
     pipe(v(bx, MAIN_Y, z0), v(bx, MAIN_Y, z1), R_BR);
     ball(v(bx, MAIN_Y, MAIN_Z), R_MAIN * 1.15);
     for (const z of [z0, z1]) red.push(new THREE.CylinderGeometry(R_BR * 1.15, R_BR * 1.15, 0.03, 16).rotateX(Math.PI / 2).translate(bx, MAIN_Y, z));
-    for (let z = z0 + 1.1; z < z1; z += 2.2) if (Math.abs(z - MAIN_Z) > 0.3) ring(v(bx, MAIN_Y, z), Z, R_BR + 0.009, 0.04);
+    for (let z = z0 + 0.7; z < z1; z += 1.2) if (Math.abs(z - MAIN_Z) > 0.3) ring(v(bx, MAIN_Y, z), Z, R_BR + 0.009, 0.04);
     for (const sz of SPRINKLER_Z) {
       const top = v(bx, MAIN_Y, sz), bot = v(bx, MAIN_Y - 0.16, sz);
       pipe(top, bot, R_DROP);
@@ -155,8 +155,8 @@ export function buildPipes() {
   }
   // hangers: threaded rod + clevis ring every ~2 m
   const hangerAt = [];
-  for (const bx of BRANCH_X) for (let z = ROOM.z0 + 1.2; z < ROOM.z1 - 1.3; z += 2.2) if (Math.abs(z - MAIN_Z) > 0.5) hangerAt.push([bx, z, R_BR]);
-  for (let x = RISER.x + 0.9; x < mainEnd; x += 2.1) hangerAt.push([x, MAIN_Z, R_MAIN]);
+  for (const bx of BRANCH_X) for (let z = ROOM.z0 + 0.9; z < ROOM.z1 - 0.2; z += 1.3) if (Math.abs(z - MAIN_Z) > 0.4) hangerAt.push([bx, z, R_BR]);
+  for (let x = RISER.x + 0.5; x < mainEnd - 0.3; x += 1.2) if (!BRANCH_X.some(b => Math.abs(b - x) < 0.25)) hangerAt.push([x, MAIN_Z, R_MAIN]);
   for (const [x, z, r] of hangerAt) {
     grey.push(new THREE.CylinderGeometry(0.005, 0.005, ROOM.h - MAIN_Y - r, 6).translate(x, (ROOM.h + MAIN_Y + r) / 2, z));
     const t = new THREE.TorusGeometry(r + 0.006, 0.005, 6, 24);
@@ -202,6 +202,7 @@ export function backplate(w, h) {
 // Returns { items: [{id, object, anchor}], instanced: Group }
 export function placeEquipment(models, pipes) {
   const items = [];
+  const fx = {};  // handles the fire scenario needs (bulbs, sprinkler drops)
   const root = new THREE.Group(); root.name = 'equipment';
   const shadowy = o => o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
   const addItem = (id, obj, anchorLocal) => {
@@ -264,11 +265,11 @@ export function placeEquipment(models, pipes) {
     }
     const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, n);
     pipes.drops.forEach((d, i) => bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(d.x, d.y - 0.03, d.z)));
-    holder.add(bulbs);
+    holder.add(bulbs); fx.bulbs = bulbs; fx.drops = pipes.drops;
     const near = pipes.drops.reduce((a, b) => (b.length() < a.length() ? b : a));
     addItem('sprinkler', holder, near.clone().add(new THREE.Vector3(0, -0.04, 0)));
   }
-  return { root, items };
+  return { root, items, fx };
 }
 
 function brassify(m, brass) {

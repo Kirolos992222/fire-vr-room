@@ -72,7 +72,7 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
 .seg{display:flex;background:var(--plate);border-radius:30px;padding:4px;box-shadow:0 4px 14px rgba(0,0,0,.15)}
 .seg button{padding:8px 14px;border-radius:24px;font-weight:600;font-size:14px;color:var(--mut);min-height:38px;white-space:nowrap}
 .seg button.on{background:var(--red);color:#fff}
-.tools{display:flex;gap:8px}
+.tools{display:flex;gap:8px;margin-left:auto}
 .ib{width:44px;height:44px;border-radius:50%;background:var(--plate);display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.15)}
 .ib.on{background:var(--red);color:#fff}
 .ib svg{width:22px;height:22px}
@@ -80,7 +80,7 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
 @media(max-width:480px){.top{flex-wrap:wrap;row-gap:8px}.tools{margin-left:auto;gap:6px}.ib{width:42px;height:42px}.seg{order:2}.seg button{padding:7px 14px}
   #hint{top:calc(116px + var(--sat))}#warn{top:calc(114px + var(--sat))}}
 
-#hint{position:absolute;left:50%;top:calc(70px + var(--sat));transform:translateX(-50%);background:rgba(29,31,34,.82);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;white-space:nowrap;transition:opacity .4s}
+#hint{position:absolute;left:50%;top:calc(70px + var(--sat));transform:translateX(-50%);background:rgba(29,31,34,.85);color:#fff;padding:9px 18px;border-radius:20px;font-size:15px;max-width:min(92vw,620px);text-align:center;transition:opacity .4s}
 #warn{position:absolute;left:12px;right:12px;top:calc(68px + var(--sat));background:#ffb400;color:#1d1f22;border-radius:12px;padding:12px 14px;font-weight:600;display:none;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 #warn.on{display:block}
 #warn small{display:block;font-weight:500}
@@ -157,8 +157,9 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
         <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><path d="M13 4a1 1 0 1 0 2 0 1 1 0 0 0-2 0M8 21l3-7 3 3v5M7 12l3-4 4 1 3 3"/></svg><span><b>Walk</b> with your legs, or use the joystick (the joystick button at the top hides it).</span></li>
         <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg><span><b>Tap</b> a glowing marker or any equipment for its card.</span></li>
         <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b3121c" stroke-width="2.4"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span><b>Tour</b> lists everything and takes you to it.</span></li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="#ff7a2a" stroke="#b3121c" stroke-width="1.6"><path d="M12 22c4 0 7-2.8 7-6.8 0-3.2-2-5.6-3.6-7.4-.3 1.9-1.2 3.1-2.4 3.6.3-3.4-1-6.6-4-8.4.3 3.6-1.8 5.6-3.4 7.6C4.6 12.2 5 13.6 5 15.2 5 19.2 8 22 12 22z"/></svg><span><b>Fire!</b> Press the S Pen button (or 🔥) to start a fire and watch the sprinkler put it out.</span></li>
       </ul>
-      <div class="safety">Before walking in AR, clear the space around you. The virtual room hides real furniture.</div>
+      <div class="safety">Clear a space of about 3 × 3 m and start in the middle. The virtual room hides real furniture.</div>
       <button class="btn primary" id="btn-ar" disabled>Walk in AR</button>
       <button class="btn ghost" id="btn-screen" disabled>Explore on screen</button>
       <div id="arnote"></div>
@@ -168,10 +169,8 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
 
 <div id="ui">
   <div class="top">
-    <div class="seg hit" id="modeseg" role="group" aria-label="Room">
-      <button id="m-virtual" class="on">Virtual room</button><button id="m-real">My room</button>
-    </div>
     <div class="tools">
+      <button class="ib hit" id="b-fire" aria-label="Start a fire" title="Start / reset the fire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c4 0 7-2.8 7-6.8 0-3.2-2-5.6-3.6-7.4-.3 1.9-1.2 3.1-2.4 3.6.3-3.4-1-6.6-4-8.4.3 3.6-1.8 5.6-3.4 7.6C4.6 12.2 5 13.6 5 15.2 5 19.2 8 22 12 22z" fill="#ff7a2a" stroke="#b3121c"/></svg></button>
       <button class="ib hit" id="b-tour" aria-label="Tour list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
       <button class="ib hit on" id="b-joy" aria-label="Show or hide joystick" title="Show / hide joystick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="18" rx="8" ry="3"/><path d="M12 18V9"/><circle cx="12" cy="6.5" r="3.2" fill="currentColor"/></svg></button>
       <button class="ib hit" id="b-snd" aria-label="Sound on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="sndwave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
@@ -180,7 +179,6 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-h
     </div>
   </div>
   <div id="hint">Tap a glowing marker to learn about it</div>
-  <div id="warn" class="hit">You are about 1.5 m from where you started.<small>Check for real obstacles, or stand still and use the joystick.</small></div>
   <div id="rotate" class="hit"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M3 14a9 9 0 0 0 7 7M21 10a9 9 0 0 0-7-7"/><path d="M8 19l2 2-2 2M16 5l-2-2 2-2"/></svg><b>Turn your phone sideways</b><span>This room is best in landscape.</span><small style="opacity:.6;margin-top:14px">Tap to continue upright</small></div>
   <div id="joy" class="hit"><div id="knob"></div><span>Move</span></div>
 
